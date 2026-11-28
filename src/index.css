@@ -1,0 +1,15 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  height: 100%;
+  overflow-x: hidden;
+  overscroll-behavior: none;   /* stops the pull/bounce effect on mobile */
+}
+
+body {
+  background-color: rgb(251, 241, 228);      /* whole image visible, fits inside the screen */
+}
