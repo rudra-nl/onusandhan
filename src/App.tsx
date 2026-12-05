@@ -45,9 +45,13 @@ function App() {
         <Routes>
           <Route path='/' element={<Landing theme={theme} />} />
           <Route path='/acc' element={<Account />} />
+          <Route path='/account' element={<Account />} />
           <Route path='/comp' element={<Competitions />} />
+          <Route path='/competition' element={<Competitions />} />
           <Route path='/competitions' element={<Competitions />} />
+          <Route path='/highlight' element={<Highlights />} />
           <Route path='/highlights' element={<Highlights />} />
+          <Route path='*' element={<Landing theme={theme} />} />
         </Routes>
       </div>
     </div>
