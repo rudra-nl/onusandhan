@@ -1,0 +1,322 @@
+.acc-window{
+    /* background-color: aqua; */
+    width: 65%;
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    align-items: center;
+    margin: 0 auto;
+}
+.header-wrap {
+  position: relative;      /* reference point for the avatar */
+  width: 100%;
+  margin-top: 4px;
+}
+.header{
+    margin-top: 4px;
+    height: 170px;
+    width: 100%;
+    background-color: rgb(198, 123, 31);
+    position: relative;
+    border-radius: 25px;
+    overflow: hidden;
+}
+.header-photo{
+    width: 100%;
+    height: 100%;
+    position: absolute;
+    z-index: 0;
+    object-fit: contain;
+    border-radius: 550px;
+    
+
+
+}
+.header-photo img {
+  width: 100%;
+  height: 100%;
+  
+}
+
+.profile-pic {
+    border: 6px solid var(--bg-page);
+  transform: translate(50%,-50%);
+  position: relative;
+  width: 95px;
+  height: 95px;
+  border-radius: 50%;
+  z-index: 1;
+  overflow:hidden ;
+}
+.profile-pic img{
+    object-fit: cover;
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+.about{
+    width: 92%;
+    height: auto;
+    margin: -20px auto 20px;
+    border-radius: 20px;
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+    gap: 10px;
+}
+.about h3{
+    font-weight: 400;
+    line-height: 1.45;
+    font-size: 1rem;
+    color: var(--text-secondary);
+}
+.info{
+    width: 100%;
+    min-height: 240px;
+    background-color: var(--bg-surface);
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 20px;
+    align-items: stretch;
+    padding: 20px;
+    border-radius: 12px;
+}
+.info-details{
+    flex: 1 1 56%;
+    min-width: 0;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 12px;
+}
+.section-heading{
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-align: left;
+    margin: 0;
+    color: var(--text-primary);
+}
+.info table{
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 15px;
+    table-layout: fixed;
+}
+.info td{
+    padding: 11px 14px;
+    text-align: left;
+    vertical-align: top;
+    border: none;
+    border-bottom: 1px solid var(--border-subtle);
+    overflow-wrap: anywhere;
+}
+.info td:first-child{
+    width: 30%;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--accent);
+    padding-left: 0;
+    border-right: 1px solid var(--border-subtle);
+}
+.info td:last-child{
+    padding-right: 0;
+    color: var(--text-primary);
+}
+.info tr:last-child td{
+    border-bottom: none;
+}
+
+.certificates{
+  flex: 0 1 44%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  gap: 12px;
+  padding: 16px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+}
+.certificates:has(.pics[data-count='1']){
+  flex: 0 1 240px;
+}
+.my_certificates{
+  text-align: center;
+}
+.pics{
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+}
+.pics[data-count='1']{
+  grid-template-columns: minmax(0, 200px);
+}
+.pics[data-count='3'] .certificate-card:nth-child(3){
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: calc(50% - 6px);
+}
+.certificate-card{
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 4 / 3;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: var(--bg-card-subtle);
+  box-shadow: 0 2px 6px var(--shadow-color);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.certificate-card:hover{
+  transform: translateY(-2px);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.14);
+}
+.certificate-card img{
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.posts-section {
+  width: 100%;
+  margin-top: 24px;
+  margin-bottom: 40px;
+  padding: 20px;
+  background-color: var(--bg-surface);
+  border-radius: 10px;
+  text-align: left;
+}
+
+.posts-heading {
+  font-size: larger;
+  margin-bottom: 16px;
+  color: var(--text-primary);
+}
+
+.posts-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.post-card {
+  min-width: 0;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.post-image {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 8px;
+  background-color: var(--bg-card-subtle);
+  overflow: hidden;
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.post-image img {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.post-details {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.post-label {
+  font-weight: 600;
+}
+
+@media (max-width: 1024px) {
+  .acc-window {
+    width: 88%;
+  }
+
+  .info {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .info-details,
+  .certificates,
+  .certificates:has(.pics[data-count='1']) {
+    flex: none;
+    width: 100%;
+  }
+
+  .pics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pics[data-count='1'] {
+    grid-template-columns: minmax(0, 260px);
+  }
+
+  .posts-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .acc-window {
+    width: 94%;
+  }
+
+  .info,
+  .posts-section {
+    padding: 14px;
+  }
+
+  .info td:first-child {
+    width: 36%;
+  }
+
+  .pics,
+  .pics[data-count='1'] {
+    grid-template-columns: 1fr;
+  }
+
+  .pics[data-count='3'] .certificate-card:nth-child(3) {
+    grid-column: auto;
+    width: 100%;
+  }
+
+  .posts-grid {
+    grid-template-columns: 1fr;
+  }
+}

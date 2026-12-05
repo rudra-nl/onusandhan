@@ -4,12 +4,48 @@
   box-sizing: border-box;
 }
 
+:root {
+  --bg-page: #000000;
+  --bg-surface: #121214;
+  --bg-card: #1a1a1f;
+  --bg-card-subtle: #141418;
+  --text-primary: #f5efe6;
+  --text-secondary: #d4cabd;
+  --text-muted: #a99e90;
+  --accent: #e09132;
+  --accent-strong: rgb(198, 123, 31);
+  --accent-pill: #f8cb8d;
+  --accent-pill-text: #1a140d;
+  --border-color: rgba(245, 239, 230, 0.24);
+  --border-subtle: rgba(245, 239, 230, 0.16);
+  --shadow-color: rgba(0, 0, 0, 0.55);
+}
+
+:root[data-theme="light"] {
+  --bg-page: rgb(251, 241, 228);
+  --bg-surface: rgb(239, 226, 209);
+  --bg-card: rgb(251, 241, 228);
+  --bg-card-subtle: rgb(245, 234, 219);
+  --text-primary: #222222;
+  --text-secondary: #3a332c;
+  --text-muted: #4a4036;
+  --accent: rgb(156, 92, 16);
+  --accent-strong: rgb(198, 123, 31);
+  --accent-pill: #f8cb8d;
+  --accent-pill-text: #222222;
+  --border-color: #333333;
+  --border-subtle: rgba(51, 51, 51, 0.25);
+  --shadow-color: rgba(0, 0, 0, 0.14);
+}
+
 html, body {
-  height: 100%;
-  overflow-x: hidden;
+  min-height: 100%;
+  overflow-x: clip;
   overscroll-behavior: none;   /* stops the pull/bounce effect on mobile */
 }
 
 body {
-  background-color: rgb(251, 241, 228);      /* whole image visible, fits inside the screen */
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  transition: background-color 0.25s ease, color 0.25s ease;
 }

@@ -1,0 +1,382 @@
+import { useEffect, useState, type ChangeEvent, type CSSProperties, type SubmitEvent } from 'react'
+import './comp.css'
+import VintagePhotoImg from '../../../assets/Vintage_Camera_and_Bengali_Photographs-removebg-preview.png'
+import DrawingImg from '../../../assets/drawing-removebg-preview.png'
+import BuildingImg from '../../../assets/building.png'
+import PhotographyImg from '../../../assets/photography-removebg-preview.png'
+import OnusandhanImg from '../../../assets/onusandhan.png'
+import GeminiArtImg from '../../../assets/Gemini_Generated_Image_5juas5juas5juas5.png'
+import LiteratureImg from '../../../assets/literature-removebg-preview.png'
+
+interface Competition {
+  id: number
+  title: string
+  theme: string
+  category: string
+  status: 'Live' | 'Upcoming' | 'Participated'
+  startDate: string
+  endDate: string
+  image: string
+}
+
+const upcomingAndLiveCompetitions: Competition[] = [
+  {
+    id: 1,
+    title: 'বাংলার উৎসব',
+    theme: 'বাংলার উৎসব',
+    category: 'Photography',
+    status: 'Live',
+    startDate: '01 Dec 2026',
+    endDate: '20 Dec 2026',
+    image: VintagePhotoImg,
+  },
+  {
+    id: 2,
+    title: 'Canvas of Winter',
+    theme: 'Winter Landscapes & Folk Art',
+    category: 'Drawing',
+    status: 'Live',
+    startDate: '03 Dec 2026',
+    endDate: '25 Dec 2026',
+    image: DrawingImg,
+  },
+  {
+    id: 3,
+    title: 'Frames of Heritage',
+    theme: 'Historic Architecture of Bengal',
+    category: 'Photography',
+    status: 'Upcoming',
+    startDate: '10 Dec 2026',
+    endDate: '31 Dec 2026',
+    image: BuildingImg,
+  },
+  {
+    id: 4,
+    title: 'Monochrome Stories',
+    theme: 'Street Life in Black & White',
+    category: 'Photography',
+    status: 'Upcoming',
+    startDate: '05 Jan 2027',
+    endDate: '25 Jan 2027',
+    image: PhotographyImg,
+  },
+  {
+    id: 5,
+    title: 'Ink & Imagination',
+    theme: 'Bengali Literary Characters',
+    category: 'Drawing',
+    status: 'Upcoming',
+    startDate: '12 Jan 2027',
+    endDate: '02 Feb 2027',
+    image: LiteratureImg,
+  },
+  {
+    id: 6,
+    title: 'Colors of Kolkata',
+    theme: 'City Streets & Tramways',
+    category: 'Photography',
+    status: 'Upcoming',
+    startDate: '01 Feb 2027',
+    endDate: '20 Feb 2027',
+    image: OnusandhanImg,
+  },
+]
+
+const participatedCompetitions: Competition[] = [
+  {
+    id: 101,
+    title: 'Autumn Reflections',
+    theme: 'Sharadotsav & Riverbanks',
+    category: 'Photography',
+    status: 'Participated',
+    startDate: '01 Oct 2026',
+    endDate: '20 Oct 2026',
+    image: OnusandhanImg,
+  },
+  {
+    id: 102,
+    title: 'Strokes of Tradition',
+    theme: 'Alpana & Rural Motifs',
+    category: 'Drawing',
+    status: 'Participated',
+    startDate: '10 Sep 2026',
+    endDate: '30 Sep 2026',
+    image: GeminiArtImg,
+  },
+  {
+    id: 103,
+    title: 'Words & Sketches',
+    theme: 'Poems Illustrated',
+    category: 'Drawing',
+    status: 'Participated',
+    startDate: '01 Aug 2026',
+    endDate: '20 Aug 2026',
+    image: LiteratureImg,
+  },
+  {
+    id: 104,
+    title: 'Monsoon Frames',
+    theme: 'Rainy Bengal Evenings',
+    category: 'Photography',
+    status: 'Participated',
+    startDate: '05 Jul 2026',
+    endDate: '25 Jul 2026',
+    image: BuildingImg,
+  },
+]
+
+function useVisibleLiveCards(): number {
+  const [count, setCount] = useState(() => {
+    if (typeof window === 'undefined') return 4
+    if (window.innerWidth <= 600) return 1
+    if (window.innerWidth <= 1024) return 2
+    return 4
+  })
+
+  useEffect(() => {
+    const update = () => {
+      if (window.innerWidth <= 600) setCount(1)
+      else if (window.innerWidth <= 1024) setCount(2)
+      else setCount(4)
+    }
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [])
+
+  return count
+}
+
+function Competitions() {
+  const [startIndex, setStartIndex] = useState(0)
+  const [selectedCompetition, setSelectedCompetition] = useState<Competition | null>(null)
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [photograph, setPhotograph] = useState<File | null>(null)
+  const visibleLiveCards = useVisibleLiveCards()
+
+  const maxStartIndex = Math.max(0, upcomingAndLiveCompetitions.length - visibleLiveCards)
+  const safeStartIndex = Math.min(maxStartIndex, startIndex)
+
+  const closeModal = () => {
+    setSelectedCompetition(null)
+    setName('')
+    setPhone('')
+    setPhotograph(null)
+  }
+
+  useEffect(() => {
+    if (!selectedCompetition) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        closeModal()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [selectedCompetition])
+
+  const handlePhotoChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null
+    setPhotograph(file)
+  }
+
+  const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    closeModal()
+    setTimeout(() => {
+      window.alert('Your submission has been recorded.')
+    }, 0)
+  }
+
+  return (
+    <div className='comp-window'>
+      <div className='comp-banner'>
+        <h1><u>Participate Now !</u></h1>
+        {/* <p>Click any live or upcoming competition to submit your entry.</p> */}
+      </div>
+
+      <section className='comp-section'>
+        <div className='comp-section-header'>
+          <h2 className='comp-section-heading'>UPCOMING &amp; LIVE COMPETITIONS</h2>
+          <span className='comp-section-count'>
+            Showing {safeStartIndex + 1}–
+            {Math.min(upcomingAndLiveCompetitions.length, safeStartIndex + visibleLiveCards)} of{' '}
+            {upcomingAndLiveCompetitions.length}
+          </span>
+        </div>
+
+        <div className='comp-carousel'>
+          <button
+            type='button'
+            className='comp-nav-btn'
+            aria-label='Previous competitions'
+            disabled={safeStartIndex === 0}
+            onClick={() => setStartIndex((prev) => Math.max(0, Math.min(maxStartIndex, prev) - 1))}
+          >
+            &lt;
+          </button>
+
+          <div className='comp-slider-viewport'>
+            <div
+              className='comp-slider-track'
+              style={{ '--slide-index': safeStartIndex } as CSSProperties}
+            >
+              {upcomingAndLiveCompetitions.map((comp) => (
+                <div
+                  className='comp-card comp-card-interactive comp-slide-card'
+                  key={comp.id}
+                  role='button'
+                  tabIndex={0}
+                  onClick={() => setSelectedCompetition(comp)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      setSelectedCompetition(comp)
+                    }
+                  }}
+                >
+                  <div className='comp-card-image'>
+                    <img src={comp.image} alt={comp.title} />
+                    <span className={`comp-badge comp-badge-${comp.status.toLowerCase()}`}>
+                      {comp.status}
+                    </span>
+                  </div>
+                  <div className='comp-card-body'>
+                    <h3 className='comp-card-title'>{comp.title}</h3>
+                    <p><span className='comp-label'>Theme :</span> {comp.theme}</p>
+                    <p><span className='comp-label'>Category :</span> {comp.category}</p>
+                    <p><span className='comp-label'>Start Date :</span> {comp.startDate}</p>
+                    <p><span className='comp-label'>End Date :</span> {comp.endDate}</p>
+                    <span className='comp-participate-hint'>Click to Submit Entry</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <button
+            type='button'
+            className='comp-nav-btn'
+            aria-label='Next competitions'
+            disabled={safeStartIndex >= maxStartIndex}
+            onClick={() =>
+              setStartIndex((prev) => Math.min(maxStartIndex, Math.min(maxStartIndex, prev) + 1))
+            }
+          >
+            &gt;
+          </button>
+        </div>
+      </section>
+
+      <section className='comp-section'>
+        <div className='comp-section-header'>
+          <h2 className='comp-section-heading'>PARTICIPATED COMPETITIONS</h2>
+        </div>
+        <div className='comp-grid comp-grid-participated'>
+          {participatedCompetitions.map((comp) => (
+            <div className='comp-card' key={comp.id}>
+              <div className='comp-card-image'>
+                <img src={comp.image} alt={comp.title} />
+                <span className='comp-badge comp-badge-participated'>{comp.status}</span>
+              </div>
+              <div className='comp-card-body'>
+                <h3 className='comp-card-title'>{comp.title}</h3>
+                <p><span className='comp-label'>Theme :</span> {comp.theme}</p>
+                <p><span className='comp-label'>Category :</span> {comp.category}</p>
+                <p><span className='comp-label'>Start Date :</span> {comp.startDate}</p>
+                <p><span className='comp-label'>End Date :</span> {comp.endDate}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {selectedCompetition && (
+        <div className='comp-modal-overlay' onClick={closeModal}>
+          <div
+            className='comp-modal'
+            role='dialog'
+            aria-modal='true'
+            aria-labelledby='comp-modal-title'
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className='comp-modal-accent' />
+            <div className='comp-modal-header'>
+              <div className='comp-modal-title-group'>
+                <h2 id='comp-modal-title'>{selectedCompetition.title}</h2>
+                <p className='comp-modal-subtitle'>
+                  Theme: {selectedCompetition.theme} &middot; {selectedCompetition.startDate} – {selectedCompetition.endDate}
+                </p>
+              </div>
+              <button
+                type='button'
+                className='comp-modal-close'
+                aria-label='Close submission form'
+                onClick={closeModal}
+              >
+                <span className='comp-close-plus'>+</span>
+              </button>
+            </div>
+
+            <form className='comp-gform' onSubmit={handleSubmit}>
+              <div className='comp-form-card'>
+                <label className='comp-form-label' htmlFor='comp-name'>
+                  Name <span className='comp-required'>*</span>
+                </label>
+                <input
+                  id='comp-name'
+                  type='text'
+                  className='comp-form-input'
+                  placeholder='Your full name'
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  required
+                />
+              </div>
+
+              <div className='comp-form-card'>
+                <label className='comp-form-label' htmlFor='comp-phone'>
+                  Phone Number <span className='comp-required'>*</span>
+                </label>
+                <input
+                  id='comp-phone'
+                  type='tel'
+                  className='comp-form-input'
+                  placeholder='Your phone number'
+                  value={phone}
+                  onChange={(event) => setPhone(event.target.value)}
+                  required
+                />
+              </div>
+
+              <div className='comp-form-card'>
+                <label className='comp-form-label' htmlFor='comp-photo'>
+                  Photograph <span className='comp-required'>*</span>
+                </label>
+                <input
+                  id='comp-photo'
+                  type='file'
+                  accept='image/*'
+                  className='comp-form-file'
+                  onChange={handlePhotoChange}
+                  required
+                />
+                {photograph && (
+                  <p className='comp-file-selected'>Selected: {photograph.name}</p>
+                )}
+              </div>
+
+              <div className='comp-form-actions'>
+                <button type='submit' className='comp-submit-btn'>
+                  Submit
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default Competitions
