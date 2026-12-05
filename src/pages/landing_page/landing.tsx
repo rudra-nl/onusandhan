@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useLocation } from "react-router-dom"
 import type { ThemeMode } from "../../App"
 import Building from "../../../assets/building.png"
@@ -33,6 +33,20 @@ const galleryImages = [
 function App({ theme }: LandingProps) {
   const isBlackTheme = theme === "black"
   const { hash } = useLocation()
+  const [isDesktopView, setIsDesktopView] = useState(() =>
+    typeof window === "undefined"
+      ? true
+      : window.matchMedia("(min-width: 1025px)").matches,
+  )
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(min-width: 1025px)")
+    const handleChange = (event: MediaQueryListEvent) => {
+      setIsDesktopView(event.matches)
+    }
+    mediaQuery.addEventListener("change", handleChange)
+    return () => mediaQuery.removeEventListener("change", handleChange)
+  }, [])
   const activeGalleryImages = galleryImages.map((item) => {
     if (item.id === 1) return { ...item, src: isBlackTheme ? PhotographyBt : Photography }
     if (item.id === 2) return { ...item, src: isBlackTheme ? DrawingBt : Drawing }
@@ -118,17 +132,19 @@ function App({ theme }: LandingProps) {
             <img src={isBlackTheme ? OnusandhanBt : Logo} alt="Onusandhan" />
 
           </div>
-          <div className="elements">
-            <div className="literature">
-              <img src={isBlackTheme ? LiteratureBt : Literature} alt="Literature" />
+          {isDesktopView && (
+            <div className="elements">
+              <div className="literature">
+                <img src={isBlackTheme ? LiteratureBt : Literature} alt="Literature" />
+              </div>
+              <div className="photograph">
+                <img src={isBlackTheme ? PhotographyBt : Photography} alt="Photography" />
+              </div>
+              <div className="drawing">
+                <img src={isBlackTheme ? DrawingBt : Drawing} alt="Drawing" />
+              </div>
             </div>
-            <div className="photograph">
-              <img src={isBlackTheme ? PhotographyBt : Photography} alt="Photography" />
-            </div>
-            <div className="drawing">
-              <img src={isBlackTheme ? DrawingBt : Drawing} alt="Drawing" />
-            </div>
-          </div>
+          )}
         
         </div>
       </div>

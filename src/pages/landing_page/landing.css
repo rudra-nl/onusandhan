@@ -214,14 +214,14 @@
     display: block;
 }
 
-@media (max-width: 768px){
+@media (max-width: 1024px){
     .landing-content{
         position: relative;
         height: 100vh;
         height: 100dvh;
         width: 100%;
         flex-direction: column;
-        padding: 66px 12px 14px;
+        padding: 66px 16px 20px;
         overflow: hidden;
     }
 
@@ -246,11 +246,11 @@
         height: 100%;
         object-fit: cover;
         object-position: center center;
-        opacity: 0.36;
+        opacity: 0.38;
     }
 
     :root[data-theme="light"] .building img{
-        opacity: 0.25;
+        opacity: 0.26;
     }
 
     .part_2{
@@ -263,15 +263,14 @@
         flex: 1;
         display: flex;
         flex-direction: column;
-        justify-content: space-evenly;
+        justify-content: center;
         align-items: center;
-        gap: 12px;
     }
 
     .name{
-        width: 84%;
-        max-width: 340px;
-        height: clamp(90px, 22dvh, 165px);
+        width: 86%;
+        max-width: 440px;
+        height: clamp(120px, 28dvh, 220px);
         align-self: center;
         margin-right: 0;
         transform: none;
@@ -279,60 +278,13 @@
     }
 
     .elements{
-        width: 100%;
-        height: auto;
-        min-height: 0;
-        margin: 0;
-        transform: none;
-        display: flex;
-        flex-direction: row;
-        align-items: center;
-        justify-content: center;
+        display: none;
     }
+}
 
-    .literature,
-    .photograph,
-    .drawing{
-        position: relative;
-        flex: 0 0 auto;
-        max-width: none;
-        margin: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-
-    .literature{
-        width: 40%;
-        height: clamp(145px, 28dvh, 220px);
-        margin-right: -11%;
-        z-index: 1;
-    }
-
-    .photograph{
-        width: 38%;
-        height: clamp(155px, 31dvh, 240px);
-        transform: none;
-        z-index: 2;
-    }
-
-    .drawing{
-        width: 40%;
-        height: clamp(145px, 28dvh, 220px);
-        margin-left: -11%;
-        z-index: 3;
-    }
-
-    .literature img,
-    .photograph img,
-    .drawing img{
-        width: 100%;
-        height: 100%;
-        max-width: 100%;
-        max-height: 100%;
-        object-fit: contain;
-        transform: none;
-        display: block;
+@media (max-width: 768px){
+    .name{
+        max-width: 340px;
     }
 
     .about-section{
