@@ -124,24 +124,28 @@ function App({ theme }: LandingProps) {
       <div className="landing-content">
         <div className="part_1">
           <div className="building">
-            <img src={isBlackTheme ? LogoBt : Building} alt="Onusandhan Heritage Art" />
+            <img className="theme-img-dark" src={LogoBt} alt="Onusandhan Heritage Art" />
+            <img className="theme-img-light" src={Building} alt="Onusandhan Heritage Art" />
           </div>
         </div>
         <div className="part_2">
           <div className="name">
-            <img src={isBlackTheme ? OnusandhanBt : Logo} alt="Onusandhan" />
-
+            <img className="theme-img-dark" src={OnusandhanBt} alt="Onusandhan" />
+            <img className="theme-img-light" src={Logo} alt="Onusandhan" />
           </div>
           {isDesktopView && (
             <div className="elements">
               <div className="literature">
-                <img src={isBlackTheme ? LiteratureBt : Literature} alt="Literature" />
+                <img className="theme-img-dark" src={LiteratureBt} alt="Literature" />
+                <img className="theme-img-light" src={Literature} alt="Literature" />
               </div>
               <div className="photograph">
-                <img src={isBlackTheme ? PhotographyBt : Photography} alt="Photography" />
+                <img className="theme-img-dark" src={PhotographyBt} alt="Photography" />
+                <img className="theme-img-light" src={Photography} alt="Photography" />
               </div>
               <div className="drawing">
-                <img src={isBlackTheme ? DrawingBt : Drawing} alt="Drawing" />
+                <img className="theme-img-dark" src={DrawingBt} alt="Drawing" />
+                <img className="theme-img-light" src={Drawing} alt="Drawing" />
               </div>
             </div>
           )}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import './App.css'
 import Navbar from "./navbar/navbar"
 import Landing from "./pages/landing_page/landing"
@@ -8,16 +8,24 @@ import Highlights from "./pages/highlights/highlights"
 import { Route, Routes } from 'react-router-dom'
 
 export type ThemeMode = 'black' | 'light'
+export type SetThemeMode = Dispatch<SetStateAction<ThemeMode>>
+
+function getInitialTheme(): ThemeMode {
+  let initial: ThemeMode = 'black'
+  try {
+    const saved = localStorage.getItem('onusandhan-theme')
+    if (saved === 'light' || saved === 'black') {
+      initial = saved
+    }
+  } catch {
+    initial = 'black'
+  }
+  document.documentElement.dataset.theme = initial
+  return initial
+}
 
 function App() {
-  const [theme, setTheme] = useState<ThemeMode>(() => {
-    try {
-      const saved = localStorage.getItem('onusandhan-theme')
-      return saved === 'light' || saved === 'black' ? saved : 'black'
-    } catch {
-      return 'black'
-    }
-  })
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme)
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme

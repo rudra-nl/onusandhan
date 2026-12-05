@@ -2,11 +2,11 @@ import { useEffect, useState, type MouseEvent } from "react"
 import "./navbar.css"
 import Logo from "../../assets/logo.png"
 import { Link, useLocation } from "react-router-dom"
-import type { ThemeMode } from "../App"
+import type { SetThemeMode, ThemeMode } from "../App"
 
 interface NavbarProps {
   theme: ThemeMode
-  setTheme: (theme: ThemeMode) => void
+  setTheme: SetThemeMode
 }
 
 function Navbar({ theme, setTheme }: NavbarProps) {
@@ -77,7 +77,7 @@ function Navbar({ theme, setTheme }: NavbarProps) {
             className="theme-toggle-circle"
             aria-label={theme === "light" ? "Switch to Black theme" : "Switch to Light theme"}
             title={theme === "light" ? "Switch to Black theme (BL)" : "Switch to Light theme (LH)"}
-            onClick={() => setTheme(theme === "light" ? "black" : "light")}
+            onClick={() => setTheme((prev) => (prev === "light" ? "black" : "light"))}
           >
             {theme === "light" ? "LH" : "BL"}
           </button>
