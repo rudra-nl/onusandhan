@@ -263,15 +263,15 @@
         flex: 1;
         display: flex;
         flex-direction: column;
-        justify-content: space-between;
+        justify-content: space-evenly;
         align-items: center;
-        gap: 6px;
+        gap: 12px;
     }
 
     .name{
         width: 84%;
-        max-width: 320px;
-        height: clamp(86px, 19dvh, 145px);
+        max-width: 340px;
+        height: clamp(90px, 22dvh, 165px);
         align-self: center;
         margin-right: 0;
         transform: none;
@@ -281,17 +281,20 @@
     .elements{
         width: 100%;
         height: auto;
-        flex: 1;
         min-height: 0;
         margin: 0;
         transform: none;
-        position: relative;
-        display: block;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        justify-content: center;
     }
 
     .literature,
     .photograph,
     .drawing{
+        position: relative;
+        flex: 0 0 auto;
         max-width: none;
         margin: 0;
         display: flex;
@@ -300,30 +303,23 @@
     }
 
     .literature{
-        position: absolute;
-        top: 0;
-        left: -2%;
-        width: 60%;
-        height: 58%;
+        width: 40%;
+        height: clamp(145px, 28dvh, 220px);
+        margin-right: -11%;
         z-index: 1;
     }
 
-    .drawing{
-        position: absolute;
-        top: 4%;
-        right: -2%;
-        width: 58%;
-        height: 55%;
+    .photograph{
+        width: 38%;
+        height: clamp(155px, 31dvh, 240px);
+        transform: none;
         z-index: 2;
     }
 
-    .photograph{
-        position: absolute;
-        bottom: 0;
-        left: 50%;
-        transform: translateX(-50%);
-        width: 56%;
-        height: 58%;
+    .drawing{
+        width: 40%;
+        height: clamp(145px, 28dvh, 220px);
+        margin-left: -11%;
         z-index: 3;
     }
 
