@@ -33,9 +33,12 @@ service cloud.firestore {
       allow write: if isOwnerAccount();
     }
 
-    // User profile documents: strictly owner-only read/write
+    // User profile documents: owner-only read/create/update, blocking privilege fields
     match /users/{uid} {
-      allow read, write: if isOwner(uid);
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && !request.resource.data.keys().hasAny(['role', 'roles', 'isAdmin', 'isOwner']);
+      allow delete: if false;
     }
 
     // Public aggregate submission counts per contest (no PII)
