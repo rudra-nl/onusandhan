@@ -1,7 +1,7 @@
 import 'dotenv/config'
 import cors, { type CorsOptions } from 'cors'
 import express from 'express'
-import { createPresignedReadUrl, createPresignedUploadUrl, ValidationError } from './b2.ts'
+import { createPresignedReadUrl, createPresignedUploadUrl, ValidationError } from './b2.js'
 
 const app = express()
 const port = Number(process.env.PORT) || 3001
