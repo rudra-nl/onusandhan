@@ -1,4 +1,5 @@
 import './acc.css'
+import { SignedFileViewer } from '../../components/SignedFileViewer'
 import BuildingImg from '../../../assets/building.png'
 import DrawingImg from '../../../assets/drawing-removebg-preview.png'
 import PhotographyImg from '../../../assets/photography-removebg-preview.png'
@@ -11,6 +12,8 @@ import LogoImg from '../../../assets/logo.png'
 interface Certificate {
   id: number
   image: string
+  fileKey?: string
+  contentType?: string
   title: string
 }
 
@@ -32,6 +35,8 @@ const certificates: Certificate[] = [
 interface Post {
   id: number
   image: string
+  fileKey?: string
+  contentType?: string
   date: string
   category: 'Photography' | 'Drawing'
 }
@@ -97,7 +102,15 @@ function App() {
                 <div className='pics' data-count={visibleCertificates.length}>
                     {visibleCertificates.map((cert) => (
                         <div className='certificate-card' key={cert.id}>
-                            <img src={cert.image} alt={cert.title} />
+                            {cert.fileKey ? (
+                                <SignedFileViewer
+                                    fileKey={cert.fileKey}
+                                    contentType={cert.contentType}
+                                    fileName={cert.title}
+                                />
+                            ) : (
+                                <img src={cert.image} alt={cert.title} />
+                            )}
                         </div>
                     ))}
                 </div>
@@ -110,7 +123,15 @@ function App() {
                 {posts.map((post) => (
                     <div className='post-card' key={post.id}>
                         <div className='post-image'>
-                            <img src={post.image} alt={`${post.category} post from ${post.date}`} />
+                            {post.fileKey ? (
+                                <SignedFileViewer
+                                    fileKey={post.fileKey}
+                                    contentType={post.contentType}
+                                    fileName={`${post.category} post from ${post.date}`}
+                                />
+                            ) : (
+                                <img src={post.image} alt={`${post.category} post from ${post.date}`} />
+                            )}
                         </div>
                         <div className='post-details'>
                             <p><span className='post-label'>Date :</span> {post.date}</p>

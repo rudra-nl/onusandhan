@@ -1,0 +1,170 @@
+import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
+
+export const ALLOWED_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+])
+
+const DEFAULT_MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024 // 10 MB
+const UPLOAD_URL_EXPIRES_IN_SECONDS = 300
+const READ_URL_EXPIRES_IN_SECONDS = 300
+
+export function getMaxUploadSizeBytes(): number {
+  const raw = process.env.MAX_UPLOAD_SIZE_BYTES
+  if (!raw) return DEFAULT_MAX_UPLOAD_SIZE_BYTES
+  const parsed = Number(raw)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_UPLOAD_SIZE_BYTES
+}
+
+interface B2Config {
+  keyId: string
+  appKey: string
+  bucket: string
+  region: string
+  endpoint: string
+}
+
+function getB2Config(): B2Config {
+  const keyId = process.env.B2_KEY_ID?.trim()
+  const appKey = process.env.B2_APP_KEY?.trim()
+  const bucket = process.env.B2_BUCKET?.trim()
+  const region = process.env.B2_REGION?.trim()
+  const endpoint = process.env.B2_ENDPOINT?.trim()
+
+  const missing: string[] = []
+  if (!keyId) missing.push('B2_KEY_ID')
+  if (!appKey) missing.push('B2_APP_KEY')
+  if (!bucket) missing.push('B2_BUCKET')
+  if (!region) missing.push('B2_REGION')
+  if (!endpoint) missing.push('B2_ENDPOINT')
+
+  if (missing.length > 0) {
+    throw new Error(`Missing Backblaze B2 environment variables: ${missing.join(', ')}`)
+  }
+
+  return {
+    keyId: keyId!,
+    appKey: appKey!,
+    bucket: bucket!,
+    region: region!,
+    endpoint: endpoint!,
+  }
+}
+
+let cachedClient: { signature: string; client: S3Client } | null = null
+
+function getS3Client(config: B2Config): S3Client {
+  const signature = `${config.keyId}:${config.region}:${config.endpoint}`
+  if (cachedClient && cachedClient.signature === signature) {
+    return cachedClient.client
+  }
+
+  const client = new S3Client({
+    region: config.region,
+    endpoint: config.endpoint,
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: config.keyId,
+      secretAccessKey: config.appKey,
+    },
+  })
+
+  cachedClient = { signature, client }
+  return client
+}
+
+export function sanitizeObjectKey(fileName: string): string {
+  const baseName = fileName.split(/[\\/]/).pop() ?? 'file'
+  const cleaned = baseName
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^[.-]+|[.-]+$/g, '')
+    .slice(0, 120)
+
+  const safeName = cleaned || 'file'
+  return `uploads/${Date.now()}-${safeName}`
+}
+
+export class ValidationError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ValidationError'
+  }
+}
+
+export interface UploadUrlRequest {
+  fileName: unknown
+  contentType: unknown
+  size: unknown
+}
+
+export async function createPresignedUploadUrl(
+  input: UploadUrlRequest,
+): Promise<{ uploadUrl: string; key: string }> {
+  const { fileName, contentType, size } = input
+
+  if (typeof fileName !== 'string' || fileName.trim().length === 0) {
+    throw new ValidationError('fileName is required.')
+  }
+
+  if (typeof contentType !== 'string' || !ALLOWED_MIME_TYPES.has(contentType)) {
+    throw new ValidationError(
+      'Unsupported file type. Allowed types: image/jpeg, image/png, image/webp, application/pdf.',
+    )
+  }
+
+  const maxSize = getMaxUploadSizeBytes()
+  if (typeof size !== 'number' || !Number.isFinite(size) || size <= 0) {
+    throw new ValidationError('size must be a positive number of bytes.')
+  }
+  if (size > maxSize) {
+    throw new ValidationError(`File exceeds maximum allowed size of ${maxSize} bytes.`)
+  }
+
+  const config = getB2Config()
+  const client = getS3Client(config)
+  const key = sanitizeObjectKey(fileName)
+
+  const command = new PutObjectCommand({
+    Bucket: config.bucket,
+    Key: key,
+    ContentType: contentType,
+  })
+
+  const uploadUrl = await getSignedUrl(client, command, {
+    expiresIn: UPLOAD_URL_EXPIRES_IN_SECONDS,
+  })
+
+  return { uploadUrl, key }
+}
+
+export async function createPresignedReadUrl(
+  key: unknown,
+): Promise<{ url: string; expiresIn: number }> {
+  if (typeof key !== 'string' || key.trim().length === 0) {
+    throw new ValidationError('key query parameter is required.')
+  }
+
+  const normalizedKey = key.trim()
+  if (!normalizedKey.startsWith('uploads/') || normalizedKey.includes('..') || normalizedKey.includes('\0')) {
+    throw new ValidationError('Invalid object key.')
+  }
+
+  const config = getB2Config()
+  const client = getS3Client(config)
+
+  const command = new GetObjectCommand({
+    Bucket: config.bucket,
+    Key: normalizedKey,
+  })
+
+  const url = await getSignedUrl(client, command, {
+    expiresIn: READ_URL_EXPIRES_IN_SECONDS,
+  })
+
+  return { url, expiresIn: READ_URL_EXPIRES_IN_SECONDS }
+}

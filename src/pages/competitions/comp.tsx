@@ -1,5 +1,8 @@
 import { useEffect, useState, type ChangeEvent, type CSSProperties, type SubmitEvent } from 'react'
 import './comp.css'
+import { SignedFileViewer } from '../../components/SignedFileViewer'
+import { saveCompetitionSubmissionMetadata } from '../../lib/firebase'
+import { uploadFileToB2, validateUploadFile } from '../../lib/storageApi'
 import VintagePhotoImg from '../../../assets/Vintage_Camera_and_Bengali_Photographs-removebg-preview.png'
 import DrawingImg from '../../../assets/drawing-removebg-preview.png'
 import BuildingImg from '../../../assets/building.png'
@@ -146,22 +149,35 @@ function useVisibleLiveCards(): number {
   return count
 }
 
+interface SubmittedEntry {
+  competitionTitle: string
+  name: string
+  fileKey: string
+  fileName: string
+  contentType: string
+}
+
 function Competitions() {
   const [startIndex, setStartIndex] = useState(0)
   const [selectedCompetition, setSelectedCompetition] = useState<Competition | null>(null)
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [photograph, setPhotograph] = useState<File | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [uploadError, setUploadError] = useState<string | null>(null)
+  const [recentSubmissions, setRecentSubmissions] = useState<SubmittedEntry[]>([])
   const visibleLiveCards = useVisibleLiveCards()
 
   const maxStartIndex = Math.max(0, upcomingAndLiveCompetitions.length - visibleLiveCards)
   const safeStartIndex = Math.min(maxStartIndex, startIndex)
 
   const closeModal = () => {
+    if (isSubmitting) return
     setSelectedCompetition(null)
     setName('')
     setPhone('')
     setPhotograph(null)
+    setUploadError(null)
   }
 
   useEffect(() => {
@@ -177,15 +193,68 @@ function Competitions() {
 
   const handlePhotoChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null
+    if (!file) {
+      setPhotograph(null)
+      setUploadError(null)
+      return
+    }
+    const validationError = validateUploadFile(file)
+    if (validationError) {
+      setPhotograph(null)
+      setUploadError(validationError)
+      event.target.value = ''
+      return
+    }
+    setUploadError(null)
     setPhotograph(file)
   }
 
-  const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
-    closeModal()
-    setTimeout(() => {
-      window.alert('Your submission has been recorded.')
-    }, 0)
+    if (!selectedCompetition || !photograph) {
+      setUploadError('Please select a valid image or PDF file.')
+      return
+    }
+
+    setIsSubmitting(true)
+    setUploadError(null)
+
+    try {
+      const { key } = await uploadFileToB2(photograph)
+      await saveCompetitionSubmissionMetadata({
+        competitionId: selectedCompetition.id,
+        competitionTitle: selectedCompetition.title,
+        name: name.trim(),
+        phone: phone.trim(),
+        fileKey: key,
+        fileName: photograph.name,
+        contentType: photograph.type,
+        fileSize: photograph.size,
+      })
+
+      setRecentSubmissions((prev) => [
+        {
+          competitionTitle: selectedCompetition.title,
+          name: name.trim(),
+          fileKey: key,
+          fileName: photograph.name,
+          contentType: photograph.type,
+        },
+        ...prev,
+      ])
+
+      setSelectedCompetition(null)
+      setName('')
+      setPhone('')
+      setPhotograph(null)
+      setTimeout(() => {
+        window.alert('Your submission has been uploaded and recorded.')
+      }, 0)
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'Upload failed. Please try again.')
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -291,6 +360,32 @@ function Competitions() {
         </div>
       </section>
 
+      {recentSubmissions.length > 0 && (
+        <section className='comp-section'>
+          <div className='comp-section-header'>
+            <h2 className='comp-section-heading'>RECENT SUBMISSIONS</h2>
+          </div>
+          <div className='comp-grid comp-grid-participated'>
+            {recentSubmissions.map((entry) => (
+              <div className='comp-card' key={entry.fileKey}>
+                <div className='comp-card-image'>
+                  <SignedFileViewer
+                    fileKey={entry.fileKey}
+                    contentType={entry.contentType}
+                    fileName={entry.fileName}
+                  />
+                </div>
+                <div className='comp-card-body'>
+                  <h3 className='comp-card-title'>{entry.competitionTitle}</h3>
+                  <p><span className='comp-label'>Participant :</span> {entry.name}</p>
+                  <p><span className='comp-label'>File :</span> {entry.fileName}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {selectedCompetition && (
         <div className='comp-modal-overlay' onClick={closeModal}>
           <div
@@ -351,24 +446,28 @@ function Competitions() {
 
               <div className='comp-form-card'>
                 <label className='comp-form-label' htmlFor='comp-photo'>
-                  Photograph <span className='comp-required'>*</span>
+                  Photograph or PDF <span className='comp-required'>*</span>
                 </label>
                 <input
                   id='comp-photo'
                   type='file'
-                  accept='image/*'
+                  accept='image/jpeg,image/png,image/webp,application/pdf'
                   className='comp-form-file'
                   onChange={handlePhotoChange}
+                  disabled={isSubmitting}
                   required
                 />
                 {photograph && (
                   <p className='comp-file-selected'>Selected: {photograph.name}</p>
                 )}
+                {uploadError && (
+                  <p className='comp-file-error' role='alert'>{uploadError}</p>
+                )}
               </div>
 
               <div className='comp-form-actions'>
-                <button type='submit' className='comp-submit-btn'>
-                  Submit
+                <button type='submit' className='comp-submit-btn' disabled={isSubmitting}>
+                  {isSubmitting ? 'Uploading...' : 'Submit'}
                 </button>
               </div>
             </form>
