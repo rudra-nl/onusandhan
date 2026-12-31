@@ -714,16 +714,30 @@ export async function createCompetitionEvent(input: {
   imageContentType: string
   createdBy: string
 }): Promise<CompetitionEventRecord> {
-  const db = getFirebaseDb()
-  if (!db) {
-    throw new Error('Firebase is not configured.')
+  const idToken = await getAuthIdToken()
+  if (!idToken) {
+    throw new Error('Please sign in before creating an event.')
   }
-  const docRef = await addDoc(collection(db, 'competitions'), {
-    ...input,
-    createdAt: serverTimestamp(),
+
+  const apiBase = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
+  const response = await fetch(`${apiBase}/api/competitions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify(input),
   })
+
+  const payload = (await response.json().catch(() => ({}))) as Partial<CompetitionEventRecord> & {
+    error?: string
+  }
+  if (!response.ok || !payload.id) {
+    throw new Error(payload.error || `Failed to create competition (${response.status}).`)
+  }
+
   return {
-    id: docRef.id,
+    id: payload.id,
     ...input,
   }
 }
@@ -733,15 +747,31 @@ export async function updateCompetitionDeadline(input: {
   endDate: string
   endTimestampMs: number
 }): Promise<void> {
-  const db = getFirebaseDb()
-  if (!db) {
-    throw new Error('Firebase is not configured.')
+  const idToken = await getAuthIdToken()
+  if (!idToken) {
+    throw new Error('Please sign in before updating a deadline.')
   }
-  await updateDoc(doc(db, 'competitions', input.competitionId), {
-    endDate: input.endDate,
-    endTimestampMs: input.endTimestampMs,
-    updatedAt: serverTimestamp(),
-  })
+
+  const apiBase = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
+  const response = await fetch(
+    `${apiBase}/api/competitions/${encodeURIComponent(input.competitionId)}/deadline`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({
+        endDate: input.endDate,
+        endTimestampMs: input.endTimestampMs,
+      }),
+    },
+  )
+
+  const payload = (await response.json().catch(() => ({}))) as { error?: string }
+  if (!response.ok) {
+    throw new Error(payload.error || `Failed to update deadline (${response.status}).`)
+  }
 }
 
 // ---------------------------------------------------------------------------

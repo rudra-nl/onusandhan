@@ -135,3 +135,122 @@ export async function deleteUserRole(uid: unknown): Promise<{ uid: string }> {
   await db.collection('roles').doc(targetUid).delete()
   return { uid: targetUid }
 }
+
+export async function verifyAdminOrOwnerCaller(
+  authHeader: string | undefined,
+): Promise<{ uid: string; email?: string }> {
+  const { uid, email } = await verifyFirebaseIdToken(authHeader)
+
+  if (getModeratorUids().has(uid) || isOwnerIdentity(uid, email)) {
+    return { uid, email }
+  }
+
+  try {
+    const { db } = await getAdminFirestore()
+    const snap = await db.collection('roles').doc(uid).get()
+    const role = snap.exists ? String(snap.data()?.role ?? '').trim().toLowerCase() : ''
+    if (role === 'owner' || role === 'admin') {
+      return { uid, email }
+    }
+  } catch (error) {
+    if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()) {
+      throw new ConfigError(
+        'FIREBASE_ADMIN_MISSING_ENV',
+        'Firebase Admin credentials are not configured on the server. Set FIREBASE_SERVICE_ACCOUNT_JSON or MODERATOR_UIDS.',
+      )
+    }
+    throw error
+  }
+
+  throw new AuthError(403, 'Forbidden: admin or owner privileges required.')
+}
+
+export async function createCompetitionInFirestore(input: {
+  title: unknown
+  theme: unknown
+  category: unknown
+  startDate: unknown
+  endDate: unknown
+  startTimestampMs: unknown
+  endTimestampMs: unknown
+  imageFileKey: unknown
+  imageContentType: unknown
+  createdBy: string
+}) {
+  if (typeof input.title !== 'string' || !input.title.trim()) {
+    throw new ValidationError('Competition title is required.')
+  }
+  if (typeof input.theme !== 'string' || !input.theme.trim()) {
+    throw new ValidationError('Competition theme is required.')
+  }
+  if (typeof input.imageFileKey !== 'string' || !input.imageFileKey.trim()) {
+    throw new ValidationError('Cover image fileKey is required.')
+  }
+
+  const startTimestampMs = Number(input.startTimestampMs)
+  const endTimestampMs = Number(input.endTimestampMs)
+  if (!Number.isFinite(endTimestampMs) || endTimestampMs <= 0) {
+    throw new ValidationError('Valid deadline timestamp is required.')
+  }
+
+  const payload = {
+    title: input.title.trim(),
+    theme: input.theme.trim(),
+    category: typeof input.category === 'string' && input.category.trim() ? input.category.trim() : 'Photography',
+    startDate: typeof input.startDate === 'string' ? input.startDate.trim() : '',
+    endDate: typeof input.endDate === 'string' ? input.endDate.trim() : '',
+    startTimestampMs: Number.isFinite(startTimestampMs) ? startTimestampMs : 0,
+    endTimestampMs,
+    imageFileKey: input.imageFileKey.trim(),
+    imageContentType: typeof input.imageContentType === 'string' ? input.imageContentType.trim() : 'image/jpeg',
+    createdBy: input.createdBy,
+  }
+
+  const { db, FieldValue: FV } = await getAdminFirestore().catch((err: unknown) => {
+    if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()) {
+      throw new ConfigError(
+        'FIREBASE_ADMIN_MISSING_ENV',
+        'Firebase Admin credentials are not configured on the server. Set FIREBASE_SERVICE_ACCOUNT_JSON.',
+      )
+    }
+    throw err
+  })
+
+  const docRef = await db.collection('competitions').add({
+    ...payload,
+    createdAt: FV.serverTimestamp(),
+  })
+
+  return {
+    id: docRef.id,
+    ...payload,
+  }
+}
+
+export async function updateCompetitionDeadlineInFirestore(input: {
+  competitionId: unknown
+  endDate: unknown
+  endTimestampMs: unknown
+}) {
+  if (typeof input.competitionId !== 'string' || !input.competitionId.trim()) {
+    throw new ValidationError('Competition ID is required.')
+  }
+  const endTimestampMs = Number(input.endTimestampMs)
+  if (!Number.isFinite(endTimestampMs) || endTimestampMs <= 0) {
+    throw new ValidationError('Valid deadline timestamp is required.')
+  }
+  const { db, FieldValue } = await getAdminFirestore().catch((err: unknown) => {
+    if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()) {
+      throw new ConfigError(
+        'FIREBASE_ADMIN_MISSING_ENV',
+        'Firebase Admin credentials are not configured on the server. Set FIREBASE_SERVICE_ACCOUNT_JSON.',
+      )
+    }
+    throw err
+  })
+  await db.collection('competitions').doc(input.competitionId.trim()).update({
+    endDate: typeof input.endDate === 'string' ? input.endDate.trim() : '',
+    endTimestampMs,
+    updatedAt: FieldValue.serverTimestamp(),
+  })
+}

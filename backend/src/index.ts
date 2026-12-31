@@ -6,7 +6,14 @@ import {
   createPresignedUploadUrl,
   ValidationError,
 } from './b2.js'
-import { deleteUserRole, upsertUserRole, verifyModeratorCaller } from './firebaseAdmin.js'
+import {
+  createCompetitionInFirestore,
+  deleteUserRole,
+  updateCompetitionDeadlineInFirestore,
+  upsertUserRole,
+  verifyAdminOrOwnerCaller,
+  verifyModeratorCaller,
+} from './firebaseAdmin.js'
 import {
   assertNoExistingSubmission,
   AuthError,
@@ -57,7 +64,7 @@ const corsOptions: CorsOptions = {
   origin(origin, callback) {
     callback(null, isAllowedOrigin(origin))
   },
-  methods: ['GET', 'POST', 'PUT', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   optionsSuccessStatus: 204,
 }
@@ -98,6 +105,41 @@ app.delete('/api/moderator/roles/:uid', async (req, res, next) => {
     }
     const result = await deleteUserRole(req.params.uid)
     res.json({ ok: true, ...result })
+  } catch (error) {
+    next(error)
+  }
+})
+
+app.post('/api/competitions', async (req, res, next) => {
+  try {
+    const caller = await verifyAdminOrOwnerCaller(req.headers.authorization)
+    const created = await createCompetitionInFirestore({
+      title: req.body?.title,
+      theme: req.body?.theme,
+      category: req.body?.category,
+      startDate: req.body?.startDate,
+      endDate: req.body?.endDate,
+      startTimestampMs: req.body?.startTimestampMs,
+      endTimestampMs: req.body?.endTimestampMs,
+      imageFileKey: req.body?.imageFileKey,
+      imageContentType: req.body?.imageContentType,
+      createdBy: caller.uid,
+    })
+    res.status(201).json(created)
+  } catch (error) {
+    next(error)
+  }
+})
+
+app.patch('/api/competitions/:id/deadline', async (req, res, next) => {
+  try {
+    await verifyAdminOrOwnerCaller(req.headers.authorization)
+    await updateCompetitionDeadlineInFirestore({
+      competitionId: req.params.id,
+      endDate: req.body?.endDate,
+      endTimestampMs: req.body?.endTimestampMs,
+    })
+    res.json({ ok: true })
   } catch (error) {
     next(error)
   }
