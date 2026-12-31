@@ -27,30 +27,55 @@ interface B2Config {
   endpoint: string
 }
 
+function normalizeEndpoint(rawEndpoint: string, bucket: string): string {
+  const trimmed = rawEndpoint.trim().replace(/\/+$/, '')
+  const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+
+  let parsed: URL
+  try {
+    parsed = new URL(withProtocol)
+  } catch {
+    throw new Error('Invalid B2_ENDPOINT URL. Expected format: https://s3.<region>.backblazeb2.com')
+  }
+
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error('Invalid B2_ENDPOINT protocol. Must use https://')
+  }
+
+  const cleanPath = parsed.pathname.replace(/\/+$/, '')
+  if (cleanPath && cleanPath !== `/${bucket}`) {
+    throw new Error('Invalid B2_ENDPOINT: do not include extra path segments or bucket names.')
+  }
+
+  return `${parsed.protocol}//${parsed.host}`
+}
+
 function getB2Config(): B2Config {
   const keyId = process.env.B2_KEY_ID?.trim()
   const appKey = process.env.B2_APP_KEY?.trim()
   const bucket = process.env.B2_BUCKET?.trim()
   const region = process.env.B2_REGION?.trim()
-  const endpoint = process.env.B2_ENDPOINT?.trim()
+  const rawEndpoint = process.env.B2_ENDPOINT?.trim()
 
   const missing: string[] = []
   if (!keyId) missing.push('B2_KEY_ID')
   if (!appKey) missing.push('B2_APP_KEY')
   if (!bucket) missing.push('B2_BUCKET')
   if (!region) missing.push('B2_REGION')
-  if (!endpoint) missing.push('B2_ENDPOINT')
+  if (!rawEndpoint) missing.push('B2_ENDPOINT')
 
   if (missing.length > 0) {
     throw new Error(`Missing Backblaze B2 environment variables: ${missing.join(', ')}`)
   }
+
+  const endpoint = normalizeEndpoint(rawEndpoint!, bucket!)
 
   return {
     keyId: keyId!,
     appKey: appKey!,
     bucket: bucket!,
     region: region!,
-    endpoint: endpoint!,
+    endpoint,
   }
 }
 
@@ -66,6 +91,8 @@ function getS3Client(config: B2Config): S3Client {
     region: config.region,
     endpoint: config.endpoint,
     forcePathStyle: true,
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
     credentials: {
       accessKeyId: config.keyId,
       secretAccessKey: config.appKey,

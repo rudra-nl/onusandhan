@@ -20,6 +20,7 @@ service cloud.firestore {
     match /submissions/{submissionId} {
       allow create: if isSignedIn()
         && request.resource.data.userId == request.auth.uid
+        && (!('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid)
         && request.resource.data.fileKey is string
         && request.resource.data.contentType is string;
       allow read, update, delete: if isSignedIn()

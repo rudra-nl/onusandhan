@@ -4,6 +4,7 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type Auth,
   type User,
@@ -15,6 +16,7 @@ import {
   getDoc,
   getDocs,
   getFirestore,
+  initializeFirestore,
   orderBy,
   query,
   serverTimestamp,
@@ -52,9 +54,21 @@ export function getFirebaseAuth(): Auth | null {
   return app ? getAuth(app) : null
 }
 
+let cachedDb: Firestore | null = null
+
 export function getFirebaseDb(): Firestore | null {
+  if (cachedDb) return cachedDb
   const app = getFirebaseApp()
-  return app ? getFirestore(app) : null
+  if (!app) return null
+
+  try {
+    cachedDb = initializeFirestore(app, {
+      experimentalForceLongPolling: true,
+    })
+  } catch {
+    cachedDb = getFirestore(app)
+  }
+  return cachedDb
 }
 
 export function subscribeToAuth(callback: (user: User | null) => void): () => void {
@@ -72,8 +86,18 @@ export async function signInWithGoogle(): Promise<User | null> {
     throw new Error('Firebase is not configured. Fill in frontend/.env first.')
   }
   const provider = new GoogleAuthProvider()
-  const result = await signInWithPopup(auth, provider)
-  return result.user
+  try {
+    const result = await signInWithPopup(auth, provider)
+    return result.user
+  } catch (error) {
+    const code =
+      error && typeof error === 'object' && 'code' in error ? String(error.code) : ''
+    if (code === 'auth/popup-blocked') {
+      await signInWithRedirect(auth, provider)
+      return null
+    }
+    throw error
+  }
 }
 
 export async function signOutUser(): Promise<void> {
@@ -283,11 +307,22 @@ export async function saveCompetitionSubmissionMetadata(
   }
 
   const auth = getFirebaseAuth()
-  const userId = auth?.currentUser?.uid ?? null
+  const userId = auth?.currentUser?.uid
+  if (!userId) {
+    throw new Error('Please sign in with Google before submitting your entry.')
+  }
 
   const docRef = await addDoc(collection(db, 'submissions'), {
-    ...metadata,
     userId,
+    uid: userId,
+    competitionId: Number(metadata.competitionId),
+    competitionTitle: metadata.competitionTitle.trim(),
+    name: metadata.name.trim(),
+    phone: metadata.phone.trim(),
+    fileKey: metadata.fileKey,
+    fileName: metadata.fileName,
+    contentType: metadata.contentType,
+    size: Number(metadata.fileSize),
     createdAt: serverTimestamp(),
   })
 

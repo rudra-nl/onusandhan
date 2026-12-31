@@ -252,8 +252,14 @@ function Competitions() {
     setUploadError(null)
 
     try {
-      if (isFirebaseConfigured() && !user) {
-        await signInWithGoogle()
+      let activeUser = user
+      if (isFirebaseConfigured() && !activeUser) {
+        activeUser = await signInWithGoogle()
+        if (!activeUser) {
+          // Redirect-based sign-in initiated (e.g., popup was blocked)
+          setUploadError('Redirecting to Google Sign-In. Please retry after signing in.')
+          return
+        }
       }
       const { key } = await uploadFileToB2(photograph)
       await saveCompetitionSubmissionMetadata({
@@ -499,6 +505,27 @@ function Competitions() {
                   <p className='comp-file-error' role='alert'>{uploadError}</p>
                 )}
               </div>
+
+              {isFirebaseConfigured() && !user && (
+                <div className='comp-form-card'>
+                  <p className='comp-file-selected'>
+                    Please sign in with Google to save your submission.
+                  </p>
+                  <button
+                    type='button'
+                    className='comp-submit-btn'
+                    onClick={() => {
+                      signInWithGoogle().catch((err) => {
+                        setUploadError(
+                          err instanceof Error ? err.message : 'Google Sign-In failed.',
+                        )
+                      })
+                    }}
+                  >
+                    Sign in with Google
+                  </button>
+                </div>
+              )}
 
               <div className='comp-form-actions'>
                 <button type='submit' className='comp-submit-btn' disabled={isSubmitting}>
