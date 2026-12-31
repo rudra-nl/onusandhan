@@ -1,5 +1,3 @@
 b2 account authorize <YOUR_KEY_ID> <YOUR_APP_KEY>
-005655b08c2b98e0000000003
-K005YGTbHkcy6UtsPbYZ5fLw+D4ZOWE
 b2 bucket update --cors-rules "$(<./rules.json)" <YOUR_BUCKET_NAME>
 onusanddhan
