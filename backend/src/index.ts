@@ -59,6 +59,11 @@ app.get('/api/file-url', async (req, res) => {
   }
 })
 
-app.listen(port, () => {
-  console.log(`Storage signing server listening on http://localhost:${port}`)
-})
+if (!process.env.VERCEL) {
+  app.listen(port, () => {
+    console.log(`Storage signing server listening on http://localhost:${port}`)
+  })
+}
+
+export { app }
+export default app

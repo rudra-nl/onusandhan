@@ -1,5 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import './highlights.css'
+import { SignedFileViewer } from '../../components/SignedFileViewer'
+import { getPublicHighlights } from '../../lib/firebase'
 import VintagePhotoImg from '../../../assets/Vintage_Camera_and_Bengali_Photographs-removebg-preview.png'
 import OnusandhanImg from '../../../assets/onusandhan.png'
 import BuildingImg from '../../../assets/building.png'
@@ -10,13 +12,15 @@ import LiteratureImg from '../../../assets/literature-removebg-preview.png'
 import LogoImg from '../../../assets/logo.png'
 
 interface HighlightEntry {
-  id: number
+  id: string | number
   image: string
+  fileKey?: string
+  contentType?: string
   participantName: string
 }
 
 interface ClosedContest {
-  id: number
+  id: string | number
   name: string
   date: string
   entries: HighlightEntry[]
@@ -73,10 +77,47 @@ function useVisibleCardCount(): number {
 }
 
 function Highlights() {
-  const [startIndices, setStartIndices] = useState<Record<number, number>>({})
+  const [startIndices, setStartIndices] = useState<Record<string | number, number>>({})
+  const [contests, setContests] = useState<ClosedContest[]>(closedContests)
   const visibleCount = useVisibleCardCount()
 
-  const handleMove = (contestId: number, delta: number, maxStartIndex: number) => {
+  useEffect(() => {
+    let active = true
+    getPublicHighlights()
+      .then((records) => {
+        if (!active || records.length === 0) return
+        const grouped = new Map<string, ClosedContest>()
+        for (const item of records) {
+          const existing = grouped.get(item.contestId)
+          const entry: HighlightEntry = {
+            id: item.id,
+            image: '',
+            fileKey: item.fileKey,
+            contentType: item.contentType,
+            participantName: item.participantName,
+          }
+          if (existing) {
+            existing.entries.push(entry)
+          } else {
+            grouped.set(item.contestId, {
+              id: item.contestId,
+              name: item.contestName,
+              date: item.contestDate,
+              entries: [entry],
+            })
+          }
+        }
+        setContests(Array.from(grouped.values()))
+      })
+      .catch(() => {
+        // fallback to static closedContests if Firestore is unavailable
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const handleMove = (contestId: string | number, delta: number, maxStartIndex: number) => {
     setStartIndices((prev) => {
       const current = Math.min(maxStartIndex, prev[contestId] ?? 0)
       const next = Math.min(maxStartIndex, Math.max(0, current + delta))
@@ -90,7 +131,7 @@ function Highlights() {
         <h1><u>Highlights</u></h1>
       </div>
 
-      {closedContests.map((contest) => {
+      {contests.map((contest) => {
         const maxStartIndex = Math.max(0, contest.entries.length - visibleCount)
         const startIndex = Math.min(maxStartIndex, startIndices[contest.id] ?? 0)
 
@@ -125,7 +166,15 @@ function Highlights() {
                   {contest.entries.map((entry) => (
                     <div className='highlight-card' key={entry.id}>
                       <div className='highlight-card-image'>
-                        <img src={entry.image} alt={`${entry.participantName} submission`} />
+                        {entry.fileKey ? (
+                          <SignedFileViewer
+                            fileKey={entry.fileKey}
+                            contentType={entry.contentType}
+                            fileName={`${entry.participantName} submission`}
+                          />
+                        ) : (
+                          <img src={entry.image} alt={`${entry.participantName} submission`} />
+                        )}
                       </div>
                       <div className='highlight-card-body'>
                         <p className='highlight-participant'>{entry.participantName}</p>

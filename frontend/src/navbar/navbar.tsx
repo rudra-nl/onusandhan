@@ -1,8 +1,10 @@
 import { useEffect, useState, type MouseEvent } from "react"
 import "./navbar.css"
 import Logo from "../../assets/logo.png"
-import { Link, useLocation } from "react-router-dom"
+import { Link, useLocation, useNavigate } from "react-router-dom"
+import type { User } from "firebase/auth"
 import type { SetThemeMode, ThemeMode } from "../App"
+import { isFirebaseConfigured, signInWithGoogle, subscribeToAuth } from "../lib/firebase"
 
 interface NavbarProps {
   theme: ThemeMode
@@ -11,7 +13,27 @@ interface NavbarProps {
 
 function Navbar({ theme, setTheme }: NavbarProps) {
   const { pathname } = useLocation()
+  const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [user, setUser] = useState<User | null>(null)
+
+  useEffect(() => {
+    return subscribeToAuth(setUser)
+  }, [])
+
+  const handleJoinOrAccountClick = async () => {
+    setMenuOpen(false)
+    if (user || !isFirebaseConfigured()) {
+      navigate("/account")
+      return
+    }
+    try {
+      await signInWithGoogle()
+      navigate("/account")
+    } catch {
+      // ignore popup cancellation
+    }
+  }
 
   useEffect(() => {
     if (!menuOpen) return
@@ -81,7 +103,13 @@ function Navbar({ theme, setTheme }: NavbarProps) {
           >
             {theme === "light" ? "LH" : "BL"}
           </button>
-          <div className="join">Join Us</div>
+          <button
+            type="button"
+            className="join"
+            onClick={handleJoinOrAccountClick}
+          >
+            {user ? (user.displayName?.split(" ")[0] || "Account") : "Join Us"}
+          </button>
           <button
             type="button"
             className={menuOpen ? "nav-menu-btn open" : "nav-menu-btn"}
@@ -138,9 +166,9 @@ function Navbar({ theme, setTheme }: NavbarProps) {
             <button
               type="button"
               className="mobile-menu-item mobile-menu-join"
-              onClick={() => setMenuOpen(false)}
+              onClick={handleJoinOrAccountClick}
             >
-              Join Us
+              {user ? (user.displayName?.split(" ")[0] || "Account") : "Join Us"}
             </button>
           </nav>
         </>

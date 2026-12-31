@@ -1,7 +1,14 @@
 import { useEffect, useState, type ChangeEvent, type CSSProperties, type SubmitEvent } from 'react'
+import type { User } from 'firebase/auth'
 import './comp.css'
 import { SignedFileViewer } from '../../components/SignedFileViewer'
-import { saveCompetitionSubmissionMetadata } from '../../lib/firebase'
+import {
+  getUserSubmissions,
+  isFirebaseConfigured,
+  saveCompetitionSubmissionMetadata,
+  signInWithGoogle,
+  subscribeToAuth,
+} from '../../lib/firebase'
 import { uploadFileToB2, validateUploadFile } from '../../lib/storageApi'
 import VintagePhotoImg from '../../../assets/Vintage_Camera_and_Bengali_Photographs-removebg-preview.png'
 import DrawingImg from '../../../assets/drawing-removebg-preview.png'
@@ -158,6 +165,7 @@ interface SubmittedEntry {
 }
 
 function Competitions() {
+  const [user, setUser] = useState<User | null>(null)
   const [startIndex, setStartIndex] = useState(0)
   const [selectedCompetition, setSelectedCompetition] = useState<Competition | null>(null)
   const [name, setName] = useState('')
@@ -167,6 +175,30 @@ function Competitions() {
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [recentSubmissions, setRecentSubmissions] = useState<SubmittedEntry[]>([])
   const visibleLiveCards = useVisibleLiveCards()
+
+  useEffect(() => {
+    return subscribeToAuth((currentUser) => {
+      setUser(currentUser)
+      if (!currentUser) {
+        return
+      }
+      getUserSubmissions(currentUser.uid)
+        .then((records) => {
+          setRecentSubmissions(
+            records.map((rec) => ({
+              competitionTitle: rec.competitionTitle,
+              name: rec.name,
+              fileKey: rec.fileKey,
+              fileName: rec.fileName,
+              contentType: rec.contentType,
+            })),
+          )
+        })
+        .catch(() => {
+          // ignore if Firestore rules or indexes are not yet deployed
+        })
+    })
+  }, [])
 
   const maxStartIndex = Math.max(0, upcomingAndLiveCompetitions.length - visibleLiveCards)
   const safeStartIndex = Math.min(maxStartIndex, startIndex)
@@ -220,6 +252,9 @@ function Competitions() {
     setUploadError(null)
 
     try {
+      if (isFirebaseConfigured() && !user) {
+        await signInWithGoogle()
+      }
       const { key } = await uploadFileToB2(photograph)
       await saveCompetitionSubmissionMetadata({
         competitionId: selectedCompetition.id,
