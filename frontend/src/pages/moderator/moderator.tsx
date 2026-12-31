@@ -1,20 +1,15 @@
 import { useEffect, useState, type SubmitEvent } from 'react'
-import type { User } from 'firebase/auth'
 import { Link } from 'react-router-dom'
 import './moderator.css'
+import { useAuthRole } from '../../hooks/useAuthRole'
 import {
-  getUserRole,
   listAdminRoles,
   setUserAdminRole,
-  subscribeToAuth,
   type RoleRecord,
-  type UserRole,
 } from '../../lib/firebase'
 
 function Moderator() {
-  const [user, setUser] = useState<User | null>(null)
-  const [userRole, setUserRole] = useState<UserRole>('user')
-  const [authReady, setAuthReady] = useState(false)
+  const { user, isOwner: owner, loading, error: roleError } = useAuthRole()
   const [roles, setRoles] = useState<RoleRecord[]>([])
   const [targetUid, setTargetUid] = useState('')
   const [targetEmail, setTargetEmail] = useState('')
@@ -22,8 +17,6 @@ function Moderator() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
-
-  const owner = userRole === 'owner'
 
   const refreshRoles = async () => {
     try {
@@ -35,28 +28,23 @@ function Moderator() {
   }
 
   useEffect(() => {
-    return subscribeToAuth((currentUser) => {
-      setUser(currentUser)
-      if (!currentUser) {
-        setUserRole('user')
-        setAuthReady(true)
-        return
-      }
-      setAuthReady(false)
-      void getUserRole(currentUser)
-        .then((role) => {
-          setUserRole(role)
-          if (role === 'owner') {
-            void refreshRoles()
-          }
-        })
-        .finally(() => {
-          setAuthReady(true)
-        })
-    })
-  }, [])
+    if (!owner) return
+    let active = true
+    listAdminRoles()
+      .then((list) => {
+        if (active) setRoles(list)
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Unable to load roles.')
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [owner])
 
-  if (!authReady) {
+  if (loading) {
     return (
       <div className='mod-window'>
         <p>Checking access...</p>
@@ -72,6 +60,7 @@ function Moderator() {
           <p className='mod-subtitle'>
             Only the platform owner can access the Moderator console.
           </p>
+          {roleError && <p className='mod-error'>{roleError}</p>}
         </div>
         <div>
           <Link to='/' className='mod-btn'>

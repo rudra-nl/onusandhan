@@ -1,20 +1,17 @@
 import { useEffect, useState, type ChangeEvent, type CSSProperties, type SubmitEvent } from 'react'
-import type { User } from 'firebase/auth'
 import './comp.css'
 import { SignedFileViewer } from '../../components/SignedFileViewer'
+import { useAuthRole } from '../../hooks/useAuthRole'
 import {
   getCompetitionSubmissionsForModeration,
   getContestSubmissionCounts,
-  getUserRole,
   getUserSubmissions,
   hasExistingSubmission,
   isFirebaseConfigured,
   moderateSubmission,
   saveCompetitionSubmissionMetadata,
   signInWithGoogle,
-  subscribeToAuth,
   type CompetitionSubmissionRecord,
-  type UserRole,
 } from '../../lib/firebase'
 import {
   UploadConflictError,
@@ -176,7 +173,7 @@ interface SubmittedEntry {
 }
 
 function Competitions() {
-  const [user, setUser] = useState<User | null>(null)
+  const { user, canModerate: isModerator } = useAuthRole()
   const [startIndex, setStartIndex] = useState(0)
   const [selectedCompetition, setSelectedCompetition] = useState<Competition | null>(null)
   const [name, setName] = useState('')
@@ -190,7 +187,6 @@ function Competitions() {
   const [recentSubmissions, setRecentSubmissions] = useState<SubmittedEntry[]>([])
   const [submittedCompetitionIds, setSubmittedCompetitionIds] = useState<Set<string>>(new Set())
   const [contestCounts, setContestCounts] = useState<Record<string, number>>({})
-  const [userRole, setUserRole] = useState<UserRole>('user')
 
   const [moderatingComp, setModeratingComp] = useState<Competition | null>(null)
   const [modSubmissions, setModSubmissions] = useState<CompetitionSubmissionRecord[]>([])
@@ -205,34 +201,28 @@ function Competitions() {
   }, [])
 
   useEffect(() => {
-    return subscribeToAuth((currentUser) => {
-      setUser(currentUser)
-      if (!currentUser) {
-        setSubmittedCompetitionIds(new Set())
-        setUserRole('user')
-        return
-      }
-      void getUserRole(currentUser).then(setUserRole)
-      getUserSubmissions(currentUser.uid)
-        .then((records) => {
-          setSubmittedCompetitionIds(
-            new Set(records.map((rec) => String(rec.competitionId))),
-          )
-          setRecentSubmissions(
-            records.map((rec) => ({
-              competitionTitle: rec.competitionTitle,
-              name: rec.name,
-              fileKey: rec.fileKey,
-              fileName: rec.fileName,
-              contentType: rec.contentType,
-            })),
-          )
-        })
-        .catch(() => {
-          // ignore if Firestore rules or indexes are not yet deployed
-        })
-    })
-  }, [])
+    if (!user) {
+      return
+    }
+    getUserSubmissions(user.uid)
+      .then((records) => {
+        setSubmittedCompetitionIds(
+          new Set(records.map((rec) => String(rec.competitionId))),
+        )
+        setRecentSubmissions(
+          records.map((rec) => ({
+            competitionTitle: rec.competitionTitle,
+            name: rec.name,
+            fileKey: rec.fileKey,
+            fileName: rec.fileName,
+            contentType: rec.contentType,
+          })),
+        )
+      })
+      .catch(() => {
+        // ignore if Firestore rules or indexes are not yet deployed
+      })
+  }, [user])
 
   const maxStartIndex = Math.max(0, upcomingAndLiveCompetitions.length - visibleLiveCards)
   const safeStartIndex = Math.min(maxStartIndex, startIndex)
@@ -298,8 +288,6 @@ function Competitions() {
     }
   }
 
-  const isModerator = userRole === 'admin' || userRole === 'owner'
-
   const openModerationModal = async (comp: Competition) => {
     setModeratingComp(comp)
     setModSubmissions([])
@@ -344,8 +332,9 @@ function Competitions() {
     setSelectedCompetition(comp)
   }
 
+  const activeSubmittedIds = user ? submittedCompetitionIds : new Set<string>()
   const isSelectedAlreadySubmitted = selectedCompetition
-    ? submittedCompetitionIds.has(String(selectedCompetition.id))
+    ? activeSubmittedIds.has(String(selectedCompetition.id))
     : false
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
@@ -517,7 +506,7 @@ function Competitions() {
                     <p><span className='comp-label'>Start Date :</span> {comp.startDate}</p>
                     <p><span className='comp-label'>End Date :</span> {comp.endDate}</p>
                     <span className='comp-participate-hint'>
-                      {submittedCompetitionIds.has(String(comp.id))
+                      {activeSubmittedIds.has(String(comp.id))
                         ? 'Already Submitted / ইতিমধ্যেই জমা দেওয়া হয়েছে'
                         : 'Click to Submit Entry'}
                     </span>

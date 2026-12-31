@@ -1,20 +1,17 @@
 import { useEffect, useState, type ChangeEvent, type SubmitEvent } from 'react'
-import type { User } from 'firebase/auth'
 import './acc.css'
 import { SignedFileViewer } from '../../components/SignedFileViewer'
+import { useAuthRole } from '../../hooks/useAuthRole'
 import {
   addUserCertificate,
   addUserPost,
   getUserCertificates,
   getUserPosts,
   getUserProfile,
-  getUserRole,
   saveUserProfile,
   signOutUser,
-  subscribeToAuth,
   type PostCategory,
   type UserProfileData,
-  type UserRole,
 } from '../../lib/firebase'
 import { uploadFileToB2, validateUploadFile } from '../../lib/storageApi'
 import BuildingImg from '../../../assets/building.png'
@@ -81,8 +78,7 @@ const DEFAULT_BANNER_URL =
   'https://media.istockphoto.com/id/1443211783/photo/3d-render-white-stripe-wave-background.jpg?s=612x612&w=0&k=20&c=2wH6y82_Bpvs-BZOnXbzqBvsZwxniGxz0WPcs4G9FwM='
 
 function Account() {
-  const [user, setUser] = useState<User | null>(null)
-  const [userRole, setUserRole] = useState<UserRole>('user')
+  const { user, role: userRole } = useAuthRole()
   const [profile, setProfile] = useState<UserProfileData>(defaultProfile)
   const [certificates, setCertificates] = useState<Certificate[]>(defaultCertificates)
   const [posts, setPosts] = useState<Post[]>(defaultPosts)
@@ -104,70 +100,60 @@ function Account() {
   const [statusError, setStatusError] = useState<string | null>(null)
 
   useEffect(() => {
-    return subscribeToAuth((currentUser) => {
-      setUser(currentUser)
-      if (!currentUser) {
-        setUserRole('user')
-        setProfile(defaultProfile)
-        setDraftProfile(defaultProfile)
-        setCertificates(defaultCertificates)
-        setPosts(defaultPosts)
-        return
-      }
+    if (!user) {
+      return
+    }
 
-      void getUserRole(currentUser).then(setUserRole)
+    const fallbackProfile: UserProfileData = {
+      ...defaultProfile,
+      displayName: user.displayName || defaultProfile.displayName,
+      email: user.email || defaultProfile.email,
+    }
 
-      const fallbackProfile: UserProfileData = {
-        ...defaultProfile,
-        displayName: currentUser.displayName || defaultProfile.displayName,
-        email: currentUser.email || defaultProfile.email,
-      }
+    getUserProfile(user.uid)
+      .then((loaded) => {
+        const resolved = loaded ?? fallbackProfile
+        setProfile(resolved)
+        setDraftProfile(resolved)
+      })
+      .catch(() => {
+        setProfile(fallbackProfile)
+        setDraftProfile(fallbackProfile)
+      })
 
-      getUserProfile(currentUser.uid)
-        .then((loaded) => {
-          const resolved = loaded ?? fallbackProfile
-          setProfile(resolved)
-          setDraftProfile(resolved)
-        })
-        .catch(() => {
-          setProfile(fallbackProfile)
-          setDraftProfile(fallbackProfile)
-        })
+    getUserCertificates(user.uid)
+      .then((records) => {
+        if (records.length > 0) {
+          setCertificates(
+            records.map((rec) => ({
+              id: rec.id,
+              image: '',
+              fileKey: rec.fileKey,
+              contentType: rec.contentType,
+              title: rec.title,
+            })),
+          )
+        }
+      })
+      .catch(() => {})
 
-      getUserCertificates(currentUser.uid)
-        .then((records) => {
-          if (records.length > 0) {
-            setCertificates(
-              records.map((rec) => ({
-                id: rec.id,
-                image: '',
-                fileKey: rec.fileKey,
-                contentType: rec.contentType,
-                title: rec.title,
-              })),
-            )
-          }
-        })
-        .catch(() => {})
-
-      getUserPosts(currentUser.uid)
-        .then((records) => {
-          if (records.length > 0) {
-            setPosts(
-              records.map((rec) => ({
-                id: rec.id,
-                image: '',
-                fileKey: rec.fileKey,
-                contentType: rec.contentType,
-                date: rec.createdAtLabel,
-                category: rec.category,
-              })),
-            )
-          }
-        })
-        .catch(() => {})
-    })
-  }, [])
+    getUserPosts(user.uid)
+      .then((records) => {
+        if (records.length > 0) {
+          setPosts(
+            records.map((rec) => ({
+              id: rec.id,
+              image: '',
+              fileKey: rec.fileKey,
+              contentType: rec.contentType,
+              date: rec.createdAtLabel,
+              category: rec.category,
+            })),
+          )
+        }
+      })
+      .catch(() => {})
+  }, [user])
 
   const handleFileSelection = (
     event: ChangeEvent<HTMLInputElement>,
@@ -320,17 +306,20 @@ function Account() {
     }
   }
 
-  const visibleCertificates = certificates.slice(0, 4)
+  const activeProfile = user ? profile : defaultProfile
+  const activeCertificates = user ? certificates : defaultCertificates
+  const activePosts = user ? posts : defaultPosts
+  const visibleCertificates = activeCertificates.slice(0, 4)
 
   return (
     <div className='acc-window'>
       <div className='header-wrap'>
         <div className='header'>
           <div className='header-photo'>
-            {profile.headerFileKey ? (
+            {activeProfile.headerFileKey ? (
               <SignedFileViewer
-                fileKey={profile.headerFileKey}
-                contentType={profile.headerContentType}
+                fileKey={activeProfile.headerFileKey}
+                contentType={activeProfile.headerContentType}
                 fileName='Cover banner'
               />
             ) : (
@@ -351,11 +340,11 @@ function Account() {
           </div>
         </div>
         <div className='profile-pic'>
-          {profile.avatarFileKey ? (
+          {activeProfile.avatarFileKey ? (
             <SignedFileViewer
-              fileKey={profile.avatarFileKey}
-              contentType={profile.avatarContentType}
-              fileName={profile.displayName}
+              fileKey={activeProfile.avatarFileKey}
+              contentType={activeProfile.avatarContentType}
+              fileName={activeProfile.displayName}
             />
           ) : (
             <img src={DEFAULT_BANNER_URL} alt='' />
@@ -389,8 +378,8 @@ function Account() {
       </div>
 
       <div className='about'>
-        <h1>{profile.displayName}</h1>
-        <h3>{profile.bio}</h3>
+        <h1>{activeProfile.displayName}</h1>
+        <h3>{activeProfile.bio}</h3>
         {user && (
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '12px' }}>
             <button type='button' onClick={() => setIsEditingProfile((prev) => !prev)}>
@@ -481,19 +470,19 @@ function Account() {
             <tbody>
               <tr>
                 <td>NAME</td>
-                <td>{profile.displayName}</td>
+                <td>{activeProfile.displayName}</td>
               </tr>
               <tr>
                 <td>COLLEGE</td>
-                <td>{profile.college}</td>
+                <td>{activeProfile.college}</td>
               </tr>
               <tr>
                 <td>STREAM</td>
-                <td>{profile.stream}</td>
+                <td>{activeProfile.stream}</td>
               </tr>
               <tr>
                 <td>E-MAIL</td>
-                <td>{profile.email}</td>
+                <td>{activeProfile.email}</td>
               </tr>
               {(userRole === 'admin' || userRole === 'owner') && (
                 <tr>
@@ -581,7 +570,7 @@ function Account() {
           </form>
         )}
         <div className='posts-grid'>
-          {posts.map((post) => (
+          {activePosts.map((post) => (
             <div className='post-card' key={post.id}>
               <div className='post-image'>
                 {post.fileKey ? (
