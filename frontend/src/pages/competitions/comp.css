@@ -521,6 +521,16 @@
   color: #b91c1c;
 }
 
+.comp-participated-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: #16a34a;
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+
 @media (max-width: 1024px) {
   .comp-window {
     width: 92%;

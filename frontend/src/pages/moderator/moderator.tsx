@@ -71,8 +71,16 @@ function Moderator() {
     )
   }
 
+  const visibleRoles = roles.filter(
+    (rec) => rec.uid !== user.uid && rec.role !== 'owner',
+  )
+
   const handleAssignRole = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (targetUid.trim() === user.uid) {
+      setError('You cannot modify your own owner role.')
+      return
+    }
     setSaving(true)
     setError(null)
     setMessage(null)
@@ -167,12 +175,12 @@ function Moderator() {
           </tr>
         </thead>
         <tbody>
-          {roles.length === 0 ? (
+          {visibleRoles.length === 0 ? (
             <tr>
-              <td colSpan={5}>No role assignments found yet.</td>
+              <td colSpan={5}>No admin/user role assignments found yet.</td>
             </tr>
           ) : (
-            roles.map((rec) => (
+            visibleRoles.map((rec) => (
               <tr key={rec.uid}>
                 <td>{rec.uid}</td>
                 <td>{rec.email || '—'}</td>

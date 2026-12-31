@@ -37,18 +37,25 @@
 .header-photo img {
   width: 100%;
   height: 100%;
-  
+  object-fit: cover;
+  display: block;
 }
 
-.profile-pic {
-    border: 6px solid var(--bg-page);
-  transform: translate(50%,-50%);
+.profile-pic-wrap {
+  transform: translate(50%, -50%);
   position: relative;
   width: 95px;
   height: 95px;
-  border-radius: 50%;
   z-index: 1;
-  overflow:hidden ;
+}
+
+.profile-pic {
+  border: 6px solid var(--bg-page);
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  box-sizing: border-box;
 }
 .profile-pic img{
     object-fit: cover;
@@ -59,33 +66,46 @@
 
 .acc-banner-upload-btn {
   position: absolute;
-  right: 16px;
-  bottom: 14px;
-  padding: 6px 12px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 8px 16px;
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.65);
+  background: rgba(0, 0, 0, 0.55);
   color: #fff;
-  font-size: 0.82rem;
+  font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
   z-index: 2;
+  transition: transform 0.18s ease, background-color 0.18s ease;
+  white-space: nowrap;
+}
+
+.acc-banner-upload-btn:hover {
+  transform: translate(-50%, -50%) scale(1.08);
+  background: rgba(0, 0, 0, 0.72);
 }
 
 .acc-avatar-upload-btn {
   position: absolute;
-  inset: 0;
+  top: -2px;
+  right: -2px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-color);
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.38);
-  color: #fff;
+  background: var(--bg-surface);
+  color: var(--text-primary);
   cursor: pointer;
-  opacity: 0.85;
-  transition: opacity 0.15s ease;
+  z-index: 3;
+  transition: transform 0.18s ease;
 }
 
 .acc-avatar-upload-btn:hover {
-  opacity: 1;
+  transform: scale(1.08);
 }
 .about{
     width: 92%;

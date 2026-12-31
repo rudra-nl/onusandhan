@@ -1,15 +1,12 @@
-import { useEffect, useState, type ChangeEvent, type SubmitEvent } from 'react'
+import { useEffect, useState, type ChangeEvent } from 'react'
 import './acc.css'
 import { SignedFileViewer } from '../../components/SignedFileViewer'
 import { useAuthRole } from '../../hooks/useAuthRole'
 import {
-  addUserCertificate,
-  addUserPost,
   getUserCertificates,
   getUserPosts,
   getUserProfile,
   saveUserProfile,
-  signOutUser,
   type PostCategory,
   type UserProfileData,
 } from '../../lib/firebase'
@@ -82,22 +79,8 @@ function Account() {
   const [profile, setProfile] = useState<UserProfileData>(defaultProfile)
   const [certificates, setCertificates] = useState<Certificate[]>(defaultCertificates)
   const [posts, setPosts] = useState<Post[]>(defaultPosts)
-
-  const [isEditingProfile, setIsEditingProfile] = useState(false)
-  const [draftProfile, setDraftProfile] = useState<UserProfileData>(defaultProfile)
-  const [avatarFile, setAvatarFile] = useState<File | null>(null)
-  const [headerFile, setHeaderFile] = useState<File | null>(null)
-  const [savingProfile, setSavingProfile] = useState(false)
-
-  const [certTitle, setCertTitle] = useState('')
-  const [certFile, setCertFile] = useState<File | null>(null)
-  const [uploadingCert, setUploadingCert] = useState(false)
-
-  const [postCategory, setPostCategory] = useState<PostCategory>('Photography')
-  const [postFile, setPostFile] = useState<File | null>(null)
-  const [uploadingPost, setUploadingPost] = useState(false)
-
-  const [statusError, setStatusError] = useState<string | null>(null)
+  const [uploadingAvatar, setUploadingAvatar] = useState(false)
+  const [avatarError, setAvatarError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!user) {
@@ -112,13 +95,10 @@ function Account() {
 
     getUserProfile(user.uid)
       .then((loaded) => {
-        const resolved = loaded ?? fallbackProfile
-        setProfile(resolved)
-        setDraftProfile(resolved)
+        setProfile(loaded ?? fallbackProfile)
       })
       .catch(() => {
         setProfile(fallbackProfile)
-        setDraftProfile(fallbackProfile)
       })
 
     getUserCertificates(user.uid)
@@ -155,125 +135,12 @@ function Account() {
       .catch(() => {})
   }, [user])
 
-  const handleFileSelection = (
-    event: ChangeEvent<HTMLInputElement>,
-    setter: (file: File | null) => void,
-  ) => {
-    const file = event.target.files?.[0] ?? null
-    if (!file) {
-      setter(null)
-      return
-    }
-    const validationError = validateUploadFile(file)
-    if (validationError) {
-      setStatusError(validationError)
-      setter(null)
-      event.target.value = ''
-      return
-    }
-    setStatusError(null)
-    setter(file)
-  }
+  const activeProfile = user ? profile : defaultProfile
+  const activeCertificates = user ? certificates : defaultCertificates
+  const activePosts = user ? posts : defaultPosts
+  const visibleCertificates = activeCertificates.slice(0, 4)
 
-  const handleSaveProfile = async (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!user) return
-    setSavingProfile(true)
-    setStatusError(null)
-
-    try {
-      const nextProfile: UserProfileData = { ...draftProfile }
-      if (avatarFile) {
-        const { key } = await uploadFileToB2(avatarFile)
-        nextProfile.avatarFileKey = key
-        nextProfile.avatarContentType = avatarFile.type
-      }
-      if (headerFile) {
-        const { key } = await uploadFileToB2(headerFile)
-        nextProfile.headerFileKey = key
-        nextProfile.headerContentType = headerFile.type
-      }
-      await saveUserProfile(user.uid, nextProfile)
-      setProfile(nextProfile)
-      setAvatarFile(null)
-      setHeaderFile(null)
-      setIsEditingProfile(false)
-    } catch (error) {
-      setStatusError(error instanceof Error ? error.message : 'Failed to save profile.')
-    } finally {
-      setSavingProfile(false)
-    }
-  }
-
-  const handleAddCertificate = async (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!user || !certFile || !certTitle.trim()) return
-    setUploadingCert(true)
-    setStatusError(null)
-
-    try {
-      const { key } = await uploadFileToB2(certFile)
-      const created = await addUserCertificate({
-        userId: user.uid,
-        title: certTitle.trim(),
-        fileKey: key,
-        contentType: certFile.type,
-        fileName: certFile.name,
-      })
-      setCertificates((prev) => [
-        {
-          id: created.id,
-          image: '',
-          fileKey: created.fileKey,
-          contentType: created.contentType,
-          title: created.title,
-        },
-        ...prev.filter((item) => typeof item.id === 'string'),
-      ])
-      setCertTitle('')
-      setCertFile(null)
-    } catch (error) {
-      setStatusError(error instanceof Error ? error.message : 'Failed to upload certificate.')
-    } finally {
-      setUploadingCert(false)
-    }
-  }
-
-  const handleAddPost = async (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!user || !postFile) return
-    setUploadingPost(true)
-    setStatusError(null)
-
-    try {
-      const { key } = await uploadFileToB2(postFile)
-      const created = await addUserPost({
-        userId: user.uid,
-        category: postCategory,
-        fileKey: key,
-        contentType: postFile.type,
-        fileName: postFile.name,
-      })
-      setPosts((prev) => [
-        {
-          id: created.id,
-          image: '',
-          fileKey: created.fileKey,
-          contentType: created.contentType,
-          date: created.createdAtLabel,
-          category: created.category,
-        },
-        ...prev.filter((item) => typeof item.id === 'string'),
-      ])
-      setPostFile(null)
-    } catch (error) {
-      setStatusError(error instanceof Error ? error.message : 'Failed to upload post.')
-    } finally {
-      setUploadingPost(false)
-    }
-  }
-
-  const handleQuickImageUpload = async (
+  const handleImageUpload = async (
     event: ChangeEvent<HTMLInputElement>,
     target: 'avatar' | 'header',
   ) => {
@@ -281,35 +148,31 @@ function Account() {
     if (!file || !user) return
     const validationError = validateUploadFile(file)
     if (validationError) {
-      setStatusError(validationError)
+      setAvatarError(validationError)
       event.target.value = ''
       return
     }
-    setSavingProfile(true)
-    setStatusError(null)
+    setUploadingAvatar(true)
+    setAvatarError(null)
     try {
       const { key } = await uploadFileToB2(file)
       const nextProfile: UserProfileData = {
-        ...profile,
+        ...activeProfile,
         ...(target === 'avatar'
           ? { avatarFileKey: key, avatarContentType: file.type }
           : { headerFileKey: key, headerContentType: file.type }),
       }
       await saveUserProfile(user.uid, nextProfile)
       setProfile(nextProfile)
-      setDraftProfile(nextProfile)
     } catch (error) {
-      setStatusError(error instanceof Error ? error.message : 'Failed to upload image.')
+      setAvatarError(
+        error instanceof Error ? error.message : 'Failed to upload image.',
+      )
     } finally {
-      setSavingProfile(false)
+      setUploadingAvatar(false)
       event.target.value = ''
     }
   }
-
-  const activeProfile = user ? profile : defaultProfile
-  const activeCertificates = user ? certificates : defaultCertificates
-  const activePosts = user ? posts : defaultPosts
-  const visibleCertificates = activeCertificates.slice(0, 4)
 
   return (
     <div className='acc-window'>
@@ -332,45 +195,47 @@ function Account() {
                   type='file'
                   accept='image/jpeg,image/png,image/webp'
                   hidden
-                  disabled={savingProfile}
-                  onChange={(e) => void handleQuickImageUpload(e, 'header')}
+                  disabled={uploadingAvatar}
+                  onChange={(e) => void handleImageUpload(e, 'header')}
                 />
               </label>
             )}
           </div>
         </div>
-        <div className='profile-pic'>
-          {activeProfile.avatarFileKey ? (
-            <SignedFileViewer
-              fileKey={activeProfile.avatarFileKey}
-              contentType={activeProfile.avatarContentType}
-              fileName={activeProfile.displayName}
-            />
-          ) : (
-            <img src={DEFAULT_BANNER_URL} alt='' />
-          )}
+        <div className='profile-pic-wrap'>
+          <div className='profile-pic'>
+            {activeProfile.avatarFileKey ? (
+              <SignedFileViewer
+                fileKey={activeProfile.avatarFileKey}
+                contentType={activeProfile.avatarContentType}
+                fileName={activeProfile.displayName}
+              />
+            ) : (
+              <img src={user?.photoURL || DEFAULT_BANNER_URL} alt={activeProfile.displayName} />
+            )}
+          </div>
           {user && (
-            <label className='acc-avatar-upload-btn' title='Upload profile picture'>
+            <label className='acc-avatar-upload-btn' title='Update profile picture'>
               <svg
-                width='20'
-                height='20'
+                width='14'
+                height='14'
                 viewBox='0 0 24 24'
                 fill='none'
                 stroke='currentColor'
-                strokeWidth='2'
+                strokeWidth='1.75'
                 strokeLinecap='round'
                 strokeLinejoin='round'
                 aria-hidden='true'
               >
-                <path d='M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z' />
-                <circle cx='12' cy='13' r='4' />
+                <path d='M12 20h9' />
+                <path d='M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z' />
               </svg>
               <input
                 type='file'
                 accept='image/jpeg,image/png,image/webp'
                 hidden
-                disabled={savingProfile}
-                onChange={(e) => void handleQuickImageUpload(e, 'avatar')}
+                disabled={uploadingAvatar}
+                onChange={(e) => void handleImageUpload(e, 'avatar')}
               />
             </label>
           )}
@@ -380,88 +245,12 @@ function Account() {
       <div className='about'>
         <h1>{activeProfile.displayName}</h1>
         <h3>{activeProfile.bio}</h3>
-        {user && (
-          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '12px' }}>
-            <button type='button' onClick={() => setIsEditingProfile((prev) => !prev)}>
-              {isEditingProfile ? 'Cancel Edit' : 'Edit Profile'}
-            </button>
-            <button type='button' onClick={() => signOutUser()}>
-              Sign Out
-            </button>
-          </div>
-        )}
-        {statusError && (
-          <p role='alert' style={{ color: '#dc2626', marginTop: '8px' }}>
-            {statusError}
+        {avatarError && (
+          <p role='alert' style={{ color: '#dc2626', fontSize: '0.85rem' }}>
+            {avatarError}
           </p>
         )}
       </div>
-
-      {user && isEditingProfile && (
-        <form
-          onSubmit={handleSaveProfile}
-          style={{
-            margin: '16px auto',
-            padding: '16px',
-            maxWidth: '720px',
-            display: 'grid',
-            gap: '10px',
-            border: '1px solid currentColor',
-            borderRadius: '8px',
-          }}
-        >
-          <input
-            type='text'
-            placeholder='Full Name'
-            value={draftProfile.displayName}
-            onChange={(e) => setDraftProfile((p) => ({ ...p, displayName: e.target.value }))}
-            required
-          />
-          <textarea
-            placeholder='Bio'
-            value={draftProfile.bio}
-            onChange={(e) => setDraftProfile((p) => ({ ...p, bio: e.target.value }))}
-            rows={3}
-          />
-          <input
-            type='text'
-            placeholder='College'
-            value={draftProfile.college}
-            onChange={(e) => setDraftProfile((p) => ({ ...p, college: e.target.value }))}
-          />
-          <input
-            type='text'
-            placeholder='Stream'
-            value={draftProfile.stream}
-            onChange={(e) => setDraftProfile((p) => ({ ...p, stream: e.target.value }))}
-          />
-          <input
-            type='email'
-            placeholder='Email'
-            value={draftProfile.email}
-            onChange={(e) => setDraftProfile((p) => ({ ...p, email: e.target.value }))}
-          />
-          <label>
-            Profile Picture (JPEG/PNG/WebP):
-            <input
-              type='file'
-              accept='image/jpeg,image/png,image/webp'
-              onChange={(e) => handleFileSelection(e, setAvatarFile)}
-            />
-          </label>
-          <label>
-            Cover Banner (JPEG/PNG/WebP):
-            <input
-              type='file'
-              accept='image/jpeg,image/png,image/webp'
-              onChange={(e) => handleFileSelection(e, setHeaderFile)}
-            />
-          </label>
-          <button type='submit' disabled={savingProfile}>
-            {savingProfile ? 'Saving...' : 'Save Profile'}
-          </button>
-        </form>
-      )}
 
       <div className='info'>
         <div className='info-details'>
@@ -511,64 +300,11 @@ function Account() {
               </div>
             ))}
           </div>
-          {user && (
-            <form
-              onSubmit={handleAddCertificate}
-              style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px' }}
-            >
-              <input
-                type='text'
-                placeholder='Certificate title'
-                value={certTitle}
-                onChange={(e) => setCertTitle(e.target.value)}
-                required
-              />
-              <input
-                type='file'
-                accept='image/jpeg,image/png,image/webp,application/pdf'
-                onChange={(e) => handleFileSelection(e, setCertFile)}
-                required
-              />
-              <button type='submit' disabled={uploadingCert}>
-                {uploadingCert ? 'Uploading...' : 'Add Certificate'}
-              </button>
-            </form>
-          )}
         </div>
       </div>
 
       <div className='posts-section'>
         <h4 className='posts-heading'>MY POSTS</h4>
-        {user && (
-          <form
-            onSubmit={handleAddPost}
-            style={{
-              display: 'flex',
-              gap: '8px',
-              flexWrap: 'wrap',
-              justifyContent: 'center',
-              marginBottom: '16px',
-            }}
-          >
-            <select
-              value={postCategory}
-              onChange={(e) => setPostCategory(e.target.value as PostCategory)}
-            >
-              <option value='Photography'>Photography</option>
-              <option value='Drawing'>Drawing</option>
-              <option value='Literature'>Literature</option>
-            </select>
-            <input
-              type='file'
-              accept='image/jpeg,image/png,image/webp,application/pdf'
-              onChange={(e) => handleFileSelection(e, setPostFile)}
-              required
-            />
-            <button type='submit' disabled={uploadingPost}>
-              {uploadingPost ? 'Uploading...' : 'Add Post'}
-            </button>
-          </form>
-        )}
         <div className='posts-grid'>
           {activePosts.map((post) => (
             <div className='post-card' key={post.id}>

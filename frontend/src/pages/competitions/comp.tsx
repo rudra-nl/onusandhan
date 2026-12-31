@@ -3,6 +3,8 @@ import './comp.css'
 import { SignedFileViewer } from '../../components/SignedFileViewer'
 import { useAuthRole } from '../../hooks/useAuthRole'
 import {
+  createCompetitionEvent,
+  getCompetitionsFromFirestore,
   getCompetitionSubmissionsForModeration,
   getContestSubmissionCounts,
   getUserSubmissions,
@@ -27,14 +29,39 @@ import GeminiArtImg from '../../../assets/Gemini_Generated_Image_5juas5juas5juas
 import LiteratureImg from '../../../assets/literature-removebg-preview.png'
 
 interface Competition {
-  id: number
+  id: string | number
   title: string
   theme: string
   category: string
-  status: 'Live' | 'Upcoming' | 'Participated'
+  status: 'Live' | 'Upcoming' | 'Past'
   startDate: string
   endDate: string
+  startTimestampMs?: number
+  endTimestampMs?: number
   image: string
+  imageFileKey?: string
+  imageContentType?: string
+}
+
+function parseDateMs(dateStr: string, endOfDay: boolean): number {
+  const parsed = new Date(dateStr)
+  if (Number.isNaN(parsed.getTime())) return 0
+  if (endOfDay) {
+    parsed.setHours(23, 59, 59, 999)
+  } else {
+    parsed.setHours(0, 0, 0, 0)
+  }
+  return parsed.getTime()
+}
+
+function formatDisplayDate(dateStr: string): string {
+  const parsed = new Date(dateStr)
+  if (Number.isNaN(parsed.getTime())) return dateStr
+  return parsed.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  })
 }
 
 const upcomingAndLiveCompetitions: Competition[] = [
@@ -106,7 +133,7 @@ const participatedCompetitions: Competition[] = [
     title: 'Autumn Reflections',
     theme: 'Sharadotsav & Riverbanks',
     category: 'Photography',
-    status: 'Participated',
+    status: 'Past',
     startDate: '01 Oct 2026',
     endDate: '20 Oct 2026',
     image: OnusandhanImg,
@@ -116,7 +143,7 @@ const participatedCompetitions: Competition[] = [
     title: 'Strokes of Tradition',
     theme: 'Alpana & Rural Motifs',
     category: 'Drawing',
-    status: 'Participated',
+    status: 'Past',
     startDate: '10 Sep 2026',
     endDate: '30 Sep 2026',
     image: GeminiArtImg,
@@ -126,7 +153,7 @@ const participatedCompetitions: Competition[] = [
     title: 'Words & Sketches',
     theme: 'Poems Illustrated',
     category: 'Drawing',
-    status: 'Participated',
+    status: 'Past',
     startDate: '01 Aug 2026',
     endDate: '20 Aug 2026',
     image: LiteratureImg,
@@ -136,7 +163,7 @@ const participatedCompetitions: Competition[] = [
     title: 'Monsoon Frames',
     theme: 'Rainy Bengal Evenings',
     category: 'Photography',
-    status: 'Participated',
+    status: 'Past',
     startDate: '05 Jul 2026',
     endDate: '25 Jul 2026',
     image: BuildingImg,
@@ -187,6 +214,18 @@ function Competitions() {
   const [recentSubmissions, setRecentSubmissions] = useState<SubmittedEntry[]>([])
   const [submittedCompetitionIds, setSubmittedCompetitionIds] = useState<Set<string>>(new Set())
   const [contestCounts, setContestCounts] = useState<Record<string, number>>({})
+  const [dynamicCompetitions, setDynamicCompetitions] = useState<Competition[]>([])
+  const [nowMs, setNowMs] = useState(() => Date.now())
+
+  const [showCreateModal, setShowCreateModal] = useState(false)
+  const [createTitle, setCreateTitle] = useState('')
+  const [createTheme, setCreateTheme] = useState('')
+  const [createCategory, setCreateCategory] = useState('Photography')
+  const [createStartDate, setCreateStartDate] = useState('')
+  const [createEndDate, setCreateEndDate] = useState('')
+  const [createImageFile, setCreateImageFile] = useState<File | null>(null)
+  const [creatingEvent, setCreatingEvent] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
 
   const [moderatingComp, setModeratingComp] = useState<Competition | null>(null)
   const [modSubmissions, setModSubmissions] = useState<CompetitionSubmissionRecord[]>([])
@@ -198,6 +237,31 @@ function Competitions() {
 
   useEffect(() => {
     void getContestSubmissionCounts().then(setContestCounts)
+    void getCompetitionsFromFirestore().then((records) => {
+      setDynamicCompetitions(
+        records.map((rec) => ({
+          id: rec.id,
+          title: rec.title,
+          theme: rec.theme,
+          category: rec.category,
+          status: 'Live',
+          startDate: rec.startDate,
+          endDate: rec.endDate,
+          startTimestampMs: rec.startTimestampMs,
+          endTimestampMs: rec.endTimestampMs,
+          image: '',
+          imageFileKey: rec.imageFileKey,
+          imageContentType: rec.imageContentType,
+        })),
+      )
+    })
+  }, [])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now())
+    }, 30_000)
+    return () => window.clearInterval(timer)
   }, [])
 
   useEffect(() => {
@@ -224,7 +288,27 @@ function Competitions() {
       })
   }, [user])
 
-  const maxStartIndex = Math.max(0, upcomingAndLiveCompetitions.length - visibleLiveCards)
+  const allCompetitions = [
+    ...dynamicCompetitions,
+    ...upcomingAndLiveCompetitions,
+    ...participatedCompetitions,
+  ]
+
+  const activeUpcomingAndLive: Competition[] = []
+  const pastCompetitionsList: Competition[] = []
+
+  for (const comp of allCompetitions) {
+    const startMs = comp.startTimestampMs || parseDateMs(comp.startDate, false)
+    const endMs = comp.endTimestampMs || parseDateMs(comp.endDate, true)
+    if (endMs > 0 && nowMs > endMs) {
+      pastCompetitionsList.push({ ...comp, status: 'Past' })
+    } else {
+      const liveOrUpcoming: 'Live' | 'Upcoming' = startMs <= nowMs ? 'Live' : 'Upcoming'
+      activeUpcomingAndLive.push({ ...comp, status: liveOrUpcoming })
+    }
+  }
+
+  const maxStartIndex = Math.max(0, activeUpcomingAndLive.length - visibleLiveCards)
   const safeStartIndex = Math.min(maxStartIndex, startIndex)
 
   const closeModal = () => {
@@ -320,6 +404,89 @@ function Competitions() {
       setModError(error instanceof Error ? error.message : 'Failed to save moderation decision.')
     } finally {
       setModSaving(false)
+    }
+  }
+
+  const handleCreateImageChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const inputEl = event.target
+    const file = inputEl.files?.[0] ?? null
+    if (!file) {
+      setCreateImageFile(null)
+      return
+    }
+    const validationError = await validateUploadFileAsync(file)
+    if (validationError) {
+      setCreateError(validationError)
+      setCreateImageFile(null)
+      inputEl.value = ''
+      return
+    }
+    setCreateError(null)
+    setCreateImageFile(file)
+  }
+
+  const handleCreateCompetition = async (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!user || !isModerator) return
+    if (!createImageFile) {
+      setCreateError('Please select a cover image.')
+      return
+    }
+
+    const startMs = parseDateMs(createStartDate, false)
+    const endMs = new Date(createEndDate).getTime()
+    if (!startMs || Number.isNaN(endMs) || endMs <= startMs) {
+      setCreateError('Deadline must be after the start date.')
+      return
+    }
+
+    setCreatingEvent(true)
+    setCreateError(null)
+
+    try {
+      const { key } = await uploadFileToB2(createImageFile)
+      const created = await createCompetitionEvent({
+        title: createTitle.trim(),
+        theme: createTheme.trim(),
+        category: createCategory.trim(),
+        startDate: formatDisplayDate(createStartDate),
+        endDate: formatDisplayDate(createEndDate),
+        startTimestampMs: startMs,
+        endTimestampMs: endMs,
+        imageFileKey: key,
+        imageContentType: createImageFile.type,
+        createdBy: user.uid,
+      })
+
+      setDynamicCompetitions((prev) => [
+        {
+          id: created.id,
+          title: created.title,
+          theme: created.theme,
+          category: created.category,
+          status: 'Live',
+          startDate: created.startDate,
+          endDate: created.endDate,
+          startTimestampMs: created.startTimestampMs,
+          endTimestampMs: created.endTimestampMs,
+          image: '',
+          imageFileKey: created.imageFileKey,
+          imageContentType: created.imageContentType,
+        },
+        ...prev,
+      ])
+
+      setShowCreateModal(false)
+      setCreateTitle('')
+      setCreateTheme('')
+      setCreateCategory('Photography')
+      setCreateStartDate('')
+      setCreateEndDate('')
+      setCreateImageFile(null)
+    } catch (error) {
+      setCreateError(error instanceof Error ? error.message : 'Failed to create event.')
+    } finally {
+      setCreatingEvent(false)
     }
   }
 
@@ -456,11 +623,22 @@ function Competitions() {
       <section className='comp-section'>
         <div className='comp-section-header'>
           <h2 className='comp-section-heading'>UPCOMING &amp; LIVE COMPETITIONS</h2>
-          <span className='comp-section-count'>
-            Showing {safeStartIndex + 1}–
-            {Math.min(upcomingAndLiveCompetitions.length, safeStartIndex + visibleLiveCards)} of{' '}
-            {upcomingAndLiveCompetitions.length}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            {isModerator && (
+              <button
+                type='button'
+                className='comp-moderate-btn'
+                onClick={() => setShowCreateModal(true)}
+              >
+                + Create Event
+              </button>
+            )}
+            <span className='comp-section-count'>
+              Showing {activeUpcomingAndLive.length === 0 ? 0 : safeStartIndex + 1}–
+              {Math.min(activeUpcomingAndLive.length, safeStartIndex + visibleLiveCards)} of{' '}
+              {activeUpcomingAndLive.length}
+            </span>
+          </div>
         </div>
 
         <div className='comp-carousel'>
@@ -479,7 +657,7 @@ function Competitions() {
               className='comp-slider-track'
               style={{ '--slide-index': safeStartIndex } as CSSProperties}
             >
-              {upcomingAndLiveCompetitions.map((comp) => (
+              {activeUpcomingAndLive.map((comp) => (
                 <div
                   className='comp-card comp-card-interactive comp-slide-card'
                   key={comp.id}
@@ -494,7 +672,15 @@ function Competitions() {
                   }}
                 >
                   <div className='comp-card-image'>
-                    <img src={comp.image} alt={comp.title} />
+                    {comp.imageFileKey ? (
+                      <SignedFileViewer
+                        fileKey={comp.imageFileKey}
+                        contentType={comp.imageContentType}
+                        fileName={comp.title}
+                      />
+                    ) : (
+                      <img src={comp.image} alt={comp.title} />
+                    )}
                     <span className={`comp-badge comp-badge-${comp.status.toLowerCase()}`}>
                       {comp.status}
                     </span>
@@ -532,14 +718,22 @@ function Competitions() {
 
       <section className='comp-section'>
         <div className='comp-section-header'>
-          <h2 className='comp-section-heading'>PARTICIPATED COMPETITIONS</h2>
+          <h2 className='comp-section-heading'>PAST COMPETITIONS</h2>
         </div>
         <div className='comp-grid comp-grid-participated'>
-          {participatedCompetitions.map((comp) => (
+          {pastCompetitionsList.map((comp) => (
             <div className='comp-card' key={comp.id}>
               <div className='comp-card-image'>
-                <img src={comp.image} alt={comp.title} />
-                <span className='comp-badge comp-badge-participated'>{comp.status}</span>
+                {comp.imageFileKey ? (
+                  <SignedFileViewer
+                    fileKey={comp.imageFileKey}
+                    contentType={comp.imageContentType}
+                    fileName={comp.title}
+                  />
+                ) : (
+                  <img src={comp.image} alt={comp.title} />
+                )}
+                <span className='comp-badge comp-badge-participated'>Past</span>
               </div>
               <div className='comp-card-body'>
                 <h3 className='comp-card-title'>{comp.title}</h3>
@@ -551,6 +745,24 @@ function Competitions() {
                   <span className='comp-label'>Total Submissions :</span>{' '}
                   {contestCounts[String(comp.id)] ?? 0}
                 </p>
+                {activeSubmittedIds.has(String(comp.id)) && (
+                  <div className='comp-participated-check'>
+                    <svg
+                      width='16'
+                      height='16'
+                      viewBox='0 0 24 24'
+                      fill='none'
+                      stroke='currentColor'
+                      strokeWidth='2.5'
+                      strokeLinecap='round'
+                      strokeLinejoin='round'
+                      aria-hidden='true'
+                    >
+                      <polyline points='20 6 9 17 4 12' />
+                    </svg>
+                    <span>Participated</span>
+                  </div>
+                )}
                 {isModerator && (
                   <div className='comp-moderate-actions'>
                     <button
@@ -815,6 +1027,131 @@ function Competitions() {
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {showCreateModal && isModerator && (
+        <div className='comp-modal-overlay' onClick={() => !creatingEvent && setShowCreateModal(false)}>
+          <div
+            className='comp-modal'
+            role='dialog'
+            aria-modal='true'
+            aria-labelledby='comp-create-modal-title'
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className='comp-modal-accent' />
+            <div className='comp-modal-header'>
+              <div className='comp-modal-title-group'>
+                <h2 id='comp-create-modal-title'>Create Competition Event</h2>
+              </div>
+              <button
+                type='button'
+                className='comp-modal-close'
+                aria-label='Close create event modal'
+                onClick={() => !creatingEvent && setShowCreateModal(false)}
+              >
+                <span className='comp-close-plus'>+</span>
+              </button>
+            </div>
+
+            <form className='comp-gform' onSubmit={handleCreateCompetition}>
+              <div className='comp-form-card'>
+                <label className='comp-form-label' htmlFor='create-title'>
+                  Title <span className='comp-required'>*</span>
+                </label>
+                <input
+                  id='create-title'
+                  type='text'
+                  className='comp-form-input'
+                  value={createTitle}
+                  onChange={(e) => setCreateTitle(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className='comp-form-card'>
+                <label className='comp-form-label' htmlFor='create-theme'>
+                  Theme <span className='comp-required'>*</span>
+                </label>
+                <input
+                  id='create-theme'
+                  type='text'
+                  className='comp-form-input'
+                  value={createTheme}
+                  onChange={(e) => setCreateTheme(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className='comp-form-card'>
+                <label className='comp-form-label' htmlFor='create-category'>
+                  Category <span className='comp-required'>*</span>
+                </label>
+                <select
+                  id='create-category'
+                  className='comp-form-input'
+                  value={createCategory}
+                  onChange={(e) => setCreateCategory(e.target.value)}
+                >
+                  <option value='Photography'>Photography</option>
+                  <option value='Drawing'>Drawing</option>
+                  <option value='Literature'>Literature</option>
+                </select>
+              </div>
+
+              <div className='comp-form-card'>
+                <label className='comp-form-label' htmlFor='create-start'>
+                  Start Date <span className='comp-required'>*</span>
+                </label>
+                <input
+                  id='create-start'
+                  type='date'
+                  className='comp-form-input'
+                  value={createStartDate}
+                  onChange={(e) => setCreateStartDate(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className='comp-form-card'>
+                <label className='comp-form-label' htmlFor='create-end'>
+                  Deadline (End Date &amp; Time) <span className='comp-required'>*</span>
+                </label>
+                <input
+                  id='create-end'
+                  type='datetime-local'
+                  className='comp-form-input'
+                  value={createEndDate}
+                  onChange={(e) => setCreateEndDate(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className='comp-form-card'>
+                <label className='comp-form-label' htmlFor='create-image'>
+                  Cover Image <span className='comp-required'>*</span>
+                </label>
+                <input
+                  id='create-image'
+                  type='file'
+                  accept='image/jpeg,image/png,image/webp'
+                  className='comp-form-file'
+                  onChange={handleCreateImageChange}
+                  disabled={creatingEvent}
+                  required
+                />
+                {createError && (
+                  <p className='comp-file-error' role='alert'>{createError}</p>
+                )}
+              </div>
+
+              <div className='comp-form-actions'>
+                <button type='submit' className='comp-submit-btn' disabled={creatingEvent}>
+                  {creatingEvent ? 'Creating...' : 'Create Event'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

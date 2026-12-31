@@ -92,6 +92,29 @@
     border-radius: 2rem;
     font-weight: 600;
     cursor: pointer;
+    border: none;
+}
+
+.account-circle-btn{
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    padding: 0;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--accent-pill);
+    color: var(--accent-pill-text);
+    border: 2px solid var(--border-color);
+    cursor: pointer;
+}
+
+.account-circle-img{
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
 }
 
 .nav-link{

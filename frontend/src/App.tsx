@@ -1,4 +1,4 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import './App.css'
 import Navbar from "./navbar/navbar"
 import Landing from "./pages/landing_page/landing"
@@ -7,7 +7,48 @@ import Competitions from "./pages/competitions/comp"
 import Highlights from "./pages/highlights/highlights"
 import Moderator from "./pages/moderator/moderator"
 import { Route, Routes } from 'react-router-dom'
-import { completeGoogleRedirectSignIn } from './lib/firebase'
+import { useAuthRole } from './hooks/useAuthRole'
+import { completeGoogleRedirectSignIn, isFirebaseConfigured, signInWithGoogle } from './lib/firebase'
+
+function RequireAuth({ children }: { children: ReactNode }) {
+  const { user, loading } = useAuthRole()
+  const [signingIn, setSigningIn] = useState(false)
+
+  if (!isFirebaseConfigured()) {
+    return <>{children}</>
+  }
+
+  if (loading) {
+    return (
+      <div style={{ padding: '48px 16px', textAlign: 'center' }}>
+        <p>Checking authentication...</p>
+      </div>
+    )
+  }
+
+  if (!user) {
+    return (
+      <div style={{ padding: '48px 16px', textAlign: 'center', display: 'grid', gap: '12px', justifyItems: 'center' }}>
+        <h2>Sign in required</h2>
+        <p>Please sign in with Google to view this page.</p>
+        <button
+          type='button'
+          className='join'
+          style={{ width: 'auto', padding: '0 18px', height: '38px' }}
+          disabled={signingIn}
+          onClick={() => {
+            setSigningIn(true)
+            void signInWithGoogle().finally(() => setSigningIn(false))
+          }}
+        >
+          {signingIn ? 'Signing in...' : 'Sign in with Google'}
+        </button>
+      </div>
+    )
+  }
+
+  return <>{children}</>
+}
 
 export type ThemeMode = 'black' | 'light'
 export type SetThemeMode = Dispatch<SetStateAction<ThemeMode>>
@@ -50,11 +91,11 @@ function App() {
       <div>
         <Routes>
           <Route path='/' element={<Landing theme={theme} />} />
-          <Route path='/acc' element={<Account />} />
-          <Route path='/account' element={<Account />} />
-          <Route path='/comp' element={<Competitions />} />
-          <Route path='/competition' element={<Competitions />} />
-          <Route path='/competitions' element={<Competitions />} />
+          <Route path='/acc' element={<RequireAuth><Account /></RequireAuth>} />
+          <Route path='/account' element={<RequireAuth><Account /></RequireAuth>} />
+          <Route path='/comp' element={<RequireAuth><Competitions /></RequireAuth>} />
+          <Route path='/competition' element={<RequireAuth><Competitions /></RequireAuth>} />
+          <Route path='/competitions' element={<RequireAuth><Competitions /></RequireAuth>} />
           <Route path='/highlight' element={<Highlights />} />
           <Route path='/highlights' element={<Highlights />} />
           <Route path='/moderator' element={<Moderator />} />

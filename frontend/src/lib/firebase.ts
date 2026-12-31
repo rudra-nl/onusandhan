@@ -616,6 +616,77 @@ export async function getUserSubmissions(uid: string): Promise<CompetitionSubmis
 }
 
 // ---------------------------------------------------------------------------
+// Competitions (`competitions`)
+// ---------------------------------------------------------------------------
+
+export interface CompetitionEventRecord {
+  id: string
+  title: string
+  theme: string
+  category: string
+  startDate: string
+  endDate: string
+  startTimestampMs: number
+  endTimestampMs: number
+  imageFileKey: string
+  imageContentType: string
+  createdBy: string
+}
+
+export async function getCompetitionsFromFirestore(): Promise<CompetitionEventRecord[]> {
+  const db = getFirebaseDb()
+  if (!db) return []
+  try {
+    const q = query(collection(db, 'competitions'), orderBy('createdAt', 'desc'))
+    const snap = await getDocs(q)
+    return snap.docs.map((docSnap) => {
+      const data = docSnap.data()
+      return {
+        id: docSnap.id,
+        title: String(data.title ?? ''),
+        theme: String(data.theme ?? ''),
+        category: String(data.category ?? 'Photography'),
+        startDate: String(data.startDate ?? ''),
+        endDate: String(data.endDate ?? ''),
+        startTimestampMs: Number(data.startTimestampMs ?? 0),
+        endTimestampMs: Number(data.endTimestampMs ?? 0),
+        imageFileKey: String(data.imageFileKey ?? ''),
+        imageContentType: String(data.imageContentType ?? ''),
+        createdBy: String(data.createdBy ?? ''),
+      }
+    })
+  } catch {
+    return []
+  }
+}
+
+export async function createCompetitionEvent(input: {
+  title: string
+  theme: string
+  category: string
+  startDate: string
+  endDate: string
+  startTimestampMs: number
+  endTimestampMs: number
+  imageFileKey: string
+  imageContentType: string
+  createdBy: string
+}): Promise<CompetitionEventRecord> {
+  const db = getFirebaseDb()
+  if (!db) {
+    throw new Error('Firebase is not configured.')
+  }
+  const docRef = await addDoc(collection(db, 'competitions'), {
+    ...input,
+    createdAt: serverTimestamp(),
+  })
+  return {
+    id: docRef.id,
+    ...input,
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Public Highlights (`highlights`)
 // ---------------------------------------------------------------------------
 

@@ -94,5 +94,11 @@ service cloud.firestore {
       allow read: if true;
       allow write: if false;
     }
+
+    // Competition events: public read, admin/owner create/update/delete
+    match /competitions/{competitionId} {
+      allow read: if true;
+      allow create, update, delete: if isAdminOrOwner();
+    }
   }
 }
