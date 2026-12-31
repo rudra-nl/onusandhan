@@ -148,6 +148,14 @@ export function isOwnerIdentity(uid: string, email?: string): boolean {
   return false
 }
 
+export function isModeratorUid(uid: string): boolean {
+  const moderatorUids = (process.env.MODERATOR_UIDS ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  return moderatorUids.includes(uid)
+}
+
 export async function getUserRoleFromBackend(
   uid: string,
   email: string | undefined,
@@ -161,20 +169,29 @@ export async function getUserRoleFromBackend(
     projectId,
   )}/databases/(default)/documents/roles/${encodeURIComponent(uid)}`
 
-  const response = await fetch(url, {
-    method: 'GET',
-    headers: { Authorization: `Bearer ${idToken}` },
-  })
+  try {
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${idToken}` },
+    })
 
-  if (response.status === 200) {
-    const docData = (await response.json()) as {
-      fields?: { role?: { stringValue?: string } }
+    if (response.status === 200) {
+      const docData = (await response.json()) as {
+        fields?: { role?: { stringValue?: string } }
+      }
+      const role = docData.fields?.role?.stringValue?.trim().toLowerCase()
+      if (role === 'owner' || role === 'admin') {
+        return role
+      }
     }
-    const role = docData.fields?.role?.stringValue
-    if (role === 'owner' || role === 'admin') {
-      return role
-    }
+  } catch {
+    // fall through to MODERATOR_UIDS check
   }
+
+  if (isModeratorUid(uid)) {
+    return 'admin'
+  }
+
   return 'user'
 }
 

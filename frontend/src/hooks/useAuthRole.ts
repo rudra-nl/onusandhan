@@ -82,9 +82,24 @@ export function useAuthRole(): AuthRoleState {
         roleDocRef,
         (snap) => {
           const resolved = snap.exists() ? normalizeRole(snap.data()?.role) : 'user'
-          setRole(resolved)
-          setError(null)
-          setLoading(false)
+          if (resolved !== 'user') {
+            setRole(resolved)
+            setError(null)
+            setLoading(false)
+            return
+          }
+          // If roles/{uid} does not exist or is 'user', also check /api/me/role (e.g. MODERATOR_UIDS)
+          void getUserRole(currentUser)
+            .then((backendRole) => {
+              setRole(backendRole)
+              setError(null)
+            })
+            .catch(() => {
+              setRole('user')
+            })
+            .finally(() => {
+              setLoading(false)
+            })
         },
         (err) => {
           if (import.meta.env.DEV) {
