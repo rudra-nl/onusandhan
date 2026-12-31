@@ -131,25 +131,27 @@ app.use((err: unknown, req: express.Request, res: express.Response, _next: expre
   const errorObj = err instanceof Error ? err : new Error(String(err))
 
   if (err instanceof ValidationError) {
-    res.status(400).json({ error: errorObj.message, code: 'VALIDATION_ERROR' })
+    res.status(400).json({ error: errorObj.message, stage: 'validation', code: 'VALIDATION_ERROR' })
     return
   }
 
   if (err instanceof AuthError) {
-    res.status(err.status).json({ error: errorObj.message, code: err.code })
+    res.status(err.status).json({ error: errorObj.message, stage: 'auth', code: err.code })
     return
   }
 
   if (err instanceof ConflictError) {
-    res.status(409).json({ error: errorObj.message, code: err.code })
+    res.status(409).json({ error: errorObj.message, stage: 'conflict', code: err.code })
     return
   }
 
   const errorCode = err instanceof ConfigError ? err.code : 'INTERNAL_SERVER_ERROR'
+  const stage = err instanceof ConfigError ? 'b2_config' : 'handler'
 
   console.error('Unhandled API error', {
     method: req.method,
     path: req.path,
+    stage,
     code: errorCode,
     name: errorObj.name,
     message: errorObj.message,
@@ -162,6 +164,7 @@ app.use((err: unknown, req: express.Request, res: express.Response, _next: expre
 
   res.status(500).json({
     error: errorObj.message || 'Internal Server Error',
+    stage,
     code: errorCode,
   })
 })
