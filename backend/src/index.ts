@@ -1,4 +1,3 @@
-import 'dotenv/config'
 import cors, { type CorsOptions } from 'cors'
 import express from 'express'
 import {
@@ -18,6 +17,10 @@ import {
 
 const app = express()
 const port = Number(process.env.PORT) || 3001
+
+app.get('/api/health', (_req, res) => {
+  res.status(200).json({ ok: true })
+})
 
 const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? 'http://localhost:5173')
   .split(',')
@@ -61,10 +64,6 @@ const corsOptions: CorsOptions = {
 
 app.use(cors(corsOptions))
 app.use(express.json({ limit: '1mb' }))
-
-app.get('/api/health', (_req, res) => {
-  res.json({ ok: true })
-})
 
 app.get('/api/me/role', async (req, res, next) => {
   try {
@@ -168,9 +167,13 @@ app.use((err: unknown, req: express.Request, res: express.Response, _next: expre
 })
 
 if (!process.env.VERCEL) {
-  app.listen(port, () => {
-    console.log(`Storage signing server listening on http://localhost:${port}`)
-  })
+  import('dotenv/config')
+    .catch(() => {})
+    .finally(() => {
+      app.listen(port, () => {
+        console.log(`Storage signing server listening on http://localhost:${port}`)
+      })
+    })
 }
 
 export { app }
