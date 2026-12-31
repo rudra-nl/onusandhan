@@ -53,32 +53,47 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true })
 })
 
-app.post('/api/upload-url', async (req, res) => {
+app.post('/api/upload-url', async (req, res, next) => {
   try {
     const result = await createPresignedUploadUrl(req.body ?? {})
     res.json(result)
   } catch (error) {
-    if (error instanceof ValidationError) {
-      res.status(400).json({ error: error.message })
-      return
-    }
-    const message = error instanceof Error ? error.message : 'Failed to generate upload URL.'
-    res.status(500).json({ error: message })
+    next(error)
   }
 })
 
-app.get('/api/file-url', async (req, res) => {
+app.get('/api/file-url', async (req, res, next) => {
   try {
     const result = await createPresignedReadUrl(req.query.key)
     res.json(result)
   } catch (error) {
-    if (error instanceof ValidationError) {
-      res.status(400).json({ error: error.message })
-      return
-    }
-    const message = error instanceof Error ? error.message : 'Failed to generate file URL.'
-    res.status(500).json({ error: message })
+    next(error)
   }
+})
+
+app.use((err: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const errorObj = err instanceof Error ? err : new Error(String(err))
+
+  if (err instanceof ValidationError) {
+    res.status(400).json({ error: errorObj.message })
+    return
+  }
+
+  console.error('Unhandled API error', {
+    method: req.method,
+    path: req.path,
+    name: errorObj.name,
+    message: errorObj.message,
+    stack: errorObj.stack,
+  })
+
+  if (res.headersSent) {
+    return
+  }
+
+  res.status(500).json({
+    error: errorObj.message || 'Internal Server Error',
+  })
 })
 
 if (!process.env.VERCEL) {
