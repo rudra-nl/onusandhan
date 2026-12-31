@@ -27,6 +27,16 @@ interface B2Config {
   endpoint: string
 }
 
+export class ConfigError extends Error {
+  code: string
+
+  constructor(code: string, message: string) {
+    super(message)
+    this.name = 'ConfigError'
+    this.code = code
+  }
+}
+
 function normalizeEndpoint(rawEndpoint: string, bucket: string): string {
   const trimmed = rawEndpoint.trim().replace(/\/+$/, '')
   const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
@@ -35,19 +45,29 @@ function normalizeEndpoint(rawEndpoint: string, bucket: string): string {
   try {
     parsed = new URL(withProtocol)
   } catch {
-    throw new Error('Invalid B2_ENDPOINT URL. Expected format: https://s3.<region>.backblazeb2.com')
+    throw new ConfigError(
+      'B2_INVALID_ENDPOINT',
+      'Invalid B2_ENDPOINT URL. Expected format: https://s3.<region>.backblazeb2.com',
+    )
   }
 
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new Error('Invalid B2_ENDPOINT protocol. Must use https://')
+    throw new ConfigError('B2_INVALID_ENDPOINT', 'Invalid B2_ENDPOINT protocol. Must use https://')
   }
 
   const cleanPath = parsed.pathname.replace(/\/+$/, '')
   if (cleanPath && cleanPath !== `/${bucket}`) {
-    throw new Error('Invalid B2_ENDPOINT: do not include extra path segments or bucket names.')
+    throw new ConfigError(
+      'B2_INVALID_ENDPOINT',
+      'Invalid B2_ENDPOINT: do not include extra path segments or bucket names.',
+    )
   }
 
-  return `${parsed.protocol}//${parsed.host}`
+  const host = parsed.host.startsWith(`${bucket}.`)
+    ? parsed.host.slice(bucket.length + 1)
+    : parsed.host
+
+  return `${parsed.protocol}//${host}`
 }
 
 function getB2Config(): B2Config {
@@ -65,7 +85,11 @@ function getB2Config(): B2Config {
   if (!rawEndpoint) missing.push('B2_ENDPOINT')
 
   if (missing.length > 0) {
-    throw new Error(`Missing Backblaze B2 environment variables: ${missing.join(', ')}`)
+    console.error('Backblaze B2 configuration error: missing env vars', { missing })
+    throw new ConfigError(
+      'B2_MISSING_ENV',
+      `Missing Backblaze B2 environment variables: ${missing.join(', ')}`,
+    )
   }
 
   const endpoint = normalizeEndpoint(rawEndpoint!, bucket!)

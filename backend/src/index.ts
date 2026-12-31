@@ -1,7 +1,12 @@
 import 'dotenv/config'
 import cors, { type CorsOptions } from 'cors'
 import express from 'express'
-import { createPresignedReadUrl, createPresignedUploadUrl, ValidationError } from './b2.js'
+import {
+  ConfigError,
+  createPresignedReadUrl,
+  createPresignedUploadUrl,
+  ValidationError,
+} from './b2.js'
 import { deleteUserRole, upsertUserRole, verifyModeratorCaller } from './firebaseAdmin.js'
 import {
   assertNoExistingSubmission,
@@ -127,23 +132,26 @@ app.use((err: unknown, req: express.Request, res: express.Response, _next: expre
   const errorObj = err instanceof Error ? err : new Error(String(err))
 
   if (err instanceof ValidationError) {
-    res.status(400).json({ error: errorObj.message })
+    res.status(400).json({ error: errorObj.message, code: 'VALIDATION_ERROR' })
     return
   }
 
   if (err instanceof AuthError) {
-    res.status(err.status).json({ error: errorObj.message })
+    res.status(err.status).json({ error: errorObj.message, code: err.code })
     return
   }
 
   if (err instanceof ConflictError) {
-    res.status(409).json({ error: errorObj.message })
+    res.status(409).json({ error: errorObj.message, code: err.code })
     return
   }
+
+  const errorCode = err instanceof ConfigError ? err.code : 'INTERNAL_SERVER_ERROR'
 
   console.error('Unhandled API error', {
     method: req.method,
     path: req.path,
+    code: errorCode,
     name: errorObj.name,
     message: errorObj.message,
     stack: errorObj.stack,
@@ -155,6 +163,7 @@ app.use((err: unknown, req: express.Request, res: express.Response, _next: expre
 
   res.status(500).json({
     error: errorObj.message || 'Internal Server Error',
+    code: errorCode,
   })
 })
 

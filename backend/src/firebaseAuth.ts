@@ -6,16 +6,19 @@ const DEFAULT_FIREBASE_PROJECT_ID = 'onusanddhan-6f430'
 
 export class AuthError extends Error {
   status: number
+  code: string
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code = 'AUTH_ERROR') {
     super(message)
     this.name = 'AuthError'
     this.status = status
+    this.code = code
   }
 }
 
 export class ConflictError extends Error {
   status = 409
+  code = 'SUBMISSION_EXISTS'
 
   constructor(message: string) {
     super(message)
@@ -199,6 +202,14 @@ export async function assertNoExistingSubmission(
 
   if (response.status === 404) {
     return
+  }
+
+  if (response.status === 403) {
+    throw new AuthError(
+      403,
+      'Firestore denied submission lookup. Deploy latest firestore.rules.',
+      'FIRESTORE_PERMISSION_DENIED',
+    )
   }
 
   const detail = await response.text().catch(() => '')
