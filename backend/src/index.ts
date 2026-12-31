@@ -2,6 +2,12 @@ import 'dotenv/config'
 import cors, { type CorsOptions } from 'cors'
 import express from 'express'
 import { createPresignedReadUrl, createPresignedUploadUrl, ValidationError } from './b2.js'
+import {
+  assertNoExistingSubmission,
+  AuthError,
+  ConflictError,
+  verifyFirebaseIdToken,
+} from './firebaseAuth.js'
 
 const app = express()
 const port = Number(process.env.PORT) || 3001
@@ -55,6 +61,12 @@ app.get('/api/health', (_req, res) => {
 
 app.post('/api/upload-url', async (req, res, next) => {
   try {
+    const { uid, token } = await verifyFirebaseIdToken(req.headers.authorization)
+    const rawCompetitionId = req.body?.competitionId
+    if (rawCompetitionId !== undefined && rawCompetitionId !== null && String(rawCompetitionId).trim() !== '') {
+      await assertNoExistingSubmission(uid, String(rawCompetitionId).trim(), token)
+    }
+
     const result = await createPresignedUploadUrl(req.body ?? {})
     res.json(result)
   } catch (error) {
@@ -76,6 +88,16 @@ app.use((err: unknown, req: express.Request, res: express.Response, _next: expre
 
   if (err instanceof ValidationError) {
     res.status(400).json({ error: errorObj.message })
+    return
+  }
+
+  if (err instanceof AuthError) {
+    res.status(err.status).json({ error: errorObj.message })
+    return
+  }
+
+  if (err instanceof ConflictError) {
+    res.status(409).json({ error: errorObj.message })
     return
   }
 

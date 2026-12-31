@@ -106,6 +106,13 @@ export async function signOutUser(): Promise<void> {
   await signOut(auth)
 }
 
+export async function getAuthIdToken(): Promise<string | null> {
+  const auth = getFirebaseAuth()
+  const currentUser = auth?.currentUser
+  if (!currentUser) return null
+  return currentUser.getIdToken()
+}
+
 function formatTimestamp(ts: unknown): string {
   if (ts && typeof ts === 'object' && 'toDate' in ts && typeof (ts as Timestamp).toDate === 'function') {
     return (ts as Timestamp).toDate().toLocaleDateString('en-GB', {
@@ -282,7 +289,7 @@ export async function addUserPost(input: {
 // ---------------------------------------------------------------------------
 
 export interface CompetitionSubmissionMetadata {
-  competitionId: number
+  competitionId: string | number
   competitionTitle: string
   name: string
   phone: string
@@ -296,6 +303,21 @@ export interface CompetitionSubmissionRecord extends CompetitionSubmissionMetada
   id: string
   userId: string | null
   createdAtLabel: string
+}
+
+export function getSubmissionDocId(uid: string, competitionId: string | number): string {
+  return `${uid}_${String(competitionId)}`
+}
+
+export async function hasExistingSubmission(
+  uid: string,
+  competitionId: string | number,
+): Promise<boolean> {
+  const db = getFirebaseDb()
+  if (!db) return false
+  const docRef = doc(db, 'submissions', getSubmissionDocId(uid, competitionId))
+  const snap = await getDoc(docRef)
+  return snap.exists()
 }
 
 export async function saveCompetitionSubmissionMetadata(
@@ -312,10 +334,12 @@ export async function saveCompetitionSubmissionMetadata(
     throw new Error('Please sign in with Google before submitting your entry.')
   }
 
-  const docRef = await addDoc(collection(db, 'submissions'), {
+  const competitionId = String(metadata.competitionId).trim()
+  const docId = getSubmissionDocId(userId, competitionId)
+
+  await setDoc(doc(db, 'submissions', docId), {
     userId,
-    uid: userId,
-    competitionId: Number(metadata.competitionId),
+    competitionId,
     competitionTitle: metadata.competitionTitle.trim(),
     name: metadata.name.trim(),
     phone: metadata.phone.trim(),
@@ -326,7 +350,7 @@ export async function saveCompetitionSubmissionMetadata(
     createdAt: serverTimestamp(),
   })
 
-  return { savedToFirestore: true, id: docRef.id }
+  return { savedToFirestore: true, id: docId }
 }
 
 export async function getUserSubmissions(uid: string): Promise<CompetitionSubmissionRecord[]> {
@@ -343,14 +367,14 @@ export async function getUserSubmissions(uid: string): Promise<CompetitionSubmis
     return {
       id: docSnap.id,
       userId: String(data.userId ?? uid),
-      competitionId: Number(data.competitionId ?? 0),
+      competitionId: String(data.competitionId ?? ''),
       competitionTitle: String(data.competitionTitle ?? ''),
       name: String(data.name ?? ''),
       phone: String(data.phone ?? ''),
       fileKey: String(data.fileKey ?? ''),
       fileName: String(data.fileName ?? ''),
       contentType: String(data.contentType ?? ''),
-      fileSize: Number(data.fileSize ?? 0),
+      fileSize: Number(data.size ?? data.fileSize ?? 0),
       createdAtLabel: formatTimestamp(data.createdAt),
     }
   })

@@ -381,6 +381,12 @@
   font-weight: 600;
 }
 
+.comp-file-hint {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+
 .comp-file-error {
   font-size: 0.82rem;
   color: #dc2626;

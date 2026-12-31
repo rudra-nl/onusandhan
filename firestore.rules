@@ -15,16 +15,24 @@ service cloud.firestore {
       allow read, write: if isOwner(uid);
     }
 
-    // Competition submissions (contains sensitive fields like phone):
-    // Authenticated users can create and read/update/delete only their own records
-    match /submissions/{submissionId} {
+    // Competition submissions (strict 1 submission per account per contest):
+    // Deterministic docId: ${userId}_${competitionId}
+    match /submissions/{docId} {
       allow create: if isSignedIn()
         && request.resource.data.userId == request.auth.uid
-        && (!('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid)
+        && request.resource.data.competitionId is string
+        && request.resource.data.competitionId.size() > 0
+        && docId == request.auth.uid + '_' + request.resource.data.competitionId
+        && !exists(/databases/$(database)/documents/submissions/$(docId))
         && request.resource.data.fileKey is string
         && request.resource.data.contentType is string;
-      allow read, update, delete: if isSignedIn()
-        && resource.data.userId == request.auth.uid;
+      allow read: if isSignedIn() && (
+        resource == null
+          ? docId.matches('^' + request.auth.uid + '_.*')
+          : resource.data.userId == request.auth.uid
+      );
+      allow update: if false;
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
 
     // User certificates: owner-only

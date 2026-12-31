@@ -1,3 +1,6 @@
+import { PDFDocument } from 'pdf-lib'
+import { getAuthIdToken, isFirebaseConfigured } from './firebase'
+
 export const ALLOWED_UPLOAD_MIME_TYPES = [
   'image/jpeg',
   'image/png',
@@ -5,12 +8,20 @@ export const ALLOWED_UPLOAD_MIME_TYPES = [
   'application/pdf',
 ] as const
 
-export const MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024 // 10 MB
+export const MAX_UPLOAD_SIZE_BYTES = 5 * 1024 * 1024 // 5 MB
+export const MAX_PDF_PAGES = 2
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
 
 function apiUrl(path: string): string {
   return `${API_BASE_URL}${path}`
+}
+
+export class UploadConflictError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'UploadConflictError'
+  }
 }
 
 export function validateUploadFile(file: File): string | null {
@@ -21,24 +32,64 @@ export function validateUploadFile(file: File): string | null {
     return 'Selected file is empty.'
   }
   if (file.size > MAX_UPLOAD_SIZE_BYTES) {
-    return 'File exceeds the 10 MB maximum size limit.'
+    return 'File exceeds the 5 MB maximum size limit.'
   }
   return null
 }
 
-export async function uploadFileToB2(file: File): Promise<{ key: string }> {
-  const validationError = validateUploadFile(file)
+export async function validateUploadFileAsync(file: File): Promise<string | null> {
+  const syncError = validateUploadFile(file)
+  if (syncError) {
+    return syncError
+  }
+
+  if (file.type === 'application/pdf') {
+    try {
+      const buffer = await file.arrayBuffer()
+      const pdfDoc = await PDFDocument.load(buffer, { ignoreEncryption: true })
+      const pageCount = pdfDoc.getPageCount()
+      if (pageCount > MAX_PDF_PAGES) {
+        return `PDF has ${pageCount} pages. Maximum allowed is ${MAX_PDF_PAGES} pages.`
+      }
+    } catch {
+      return 'Unable to read PDF file. Please upload a valid PDF (max 2 pages).'
+    }
+  }
+
+  return null
+}
+
+export async function uploadFileToB2(
+  file: File,
+  options?: { competitionId?: string | number },
+): Promise<{ key: string }> {
+  const validationError = await validateUploadFileAsync(file)
   if (validationError) {
     throw new Error(validationError)
   }
 
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  }
+
+  const idToken = await getAuthIdToken()
+  if (isFirebaseConfigured() && !idToken) {
+    throw new Error('Please sign in with Google before uploading.')
+  }
+  if (idToken) {
+    headers.Authorization = `Bearer ${idToken}`
+  }
+
   const signResponse = await fetch(apiUrl('/api/upload-url'), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({
       fileName: file.name,
       contentType: file.type,
       size: file.size,
+      ...(options?.competitionId !== undefined
+        ? { competitionId: String(options.competitionId) }
+        : {}),
     }),
   })
 
@@ -46,6 +97,12 @@ export async function uploadFileToB2(file: File): Promise<{ key: string }> {
     uploadUrl?: string
     key?: string
     error?: string
+  }
+
+  if (signResponse.status === 409) {
+    throw new UploadConflictError(
+      signPayload.error || 'Submission already exists for this contest',
+    )
   }
 
   if (!signResponse.ok || !signPayload.uploadUrl || !signPayload.key) {

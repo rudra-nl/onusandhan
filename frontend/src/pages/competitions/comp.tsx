@@ -4,12 +4,17 @@ import './comp.css'
 import { SignedFileViewer } from '../../components/SignedFileViewer'
 import {
   getUserSubmissions,
+  hasExistingSubmission,
   isFirebaseConfigured,
   saveCompetitionSubmissionMetadata,
   signInWithGoogle,
   subscribeToAuth,
 } from '../../lib/firebase'
-import { uploadFileToB2, validateUploadFile } from '../../lib/storageApi'
+import {
+  UploadConflictError,
+  uploadFileToB2,
+  validateUploadFileAsync,
+} from '../../lib/storageApi'
 import VintagePhotoImg from '../../../assets/Vintage_Camera_and_Bengali_Photographs-removebg-preview.png'
 import DrawingImg from '../../../assets/drawing-removebg-preview.png'
 import BuildingImg from '../../../assets/building.png'
@@ -172,18 +177,24 @@ function Competitions() {
   const [phone, setPhone] = useState('')
   const [photograph, setPhotograph] = useState<File | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isValidatingFile, setIsValidatingFile] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [recentSubmissions, setRecentSubmissions] = useState<SubmittedEntry[]>([])
+  const [submittedCompetitionIds, setSubmittedCompetitionIds] = useState<Set<string>>(new Set())
   const visibleLiveCards = useVisibleLiveCards()
 
   useEffect(() => {
     return subscribeToAuth((currentUser) => {
       setUser(currentUser)
       if (!currentUser) {
+        setSubmittedCompetitionIds(new Set())
         return
       }
       getUserSubmissions(currentUser.uid)
         .then((records) => {
+          setSubmittedCompetitionIds(
+            new Set(records.map((rec) => String(rec.competitionId))),
+          )
           setRecentSubmissions(
             records.map((rec) => ({
               competitionTitle: rec.competitionTitle,
@@ -223,28 +234,46 @@ function Competitions() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [selectedCompetition])
 
-  const handlePhotoChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0] ?? null
+  const handlePhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const inputEl = event.target
+    const file = inputEl.files?.[0] ?? null
     if (!file) {
       setPhotograph(null)
       setUploadError(null)
       return
     }
-    const validationError = validateUploadFile(file)
-    if (validationError) {
-      setPhotograph(null)
-      setUploadError(validationError)
-      event.target.value = ''
-      return
-    }
+    setIsValidatingFile(true)
     setUploadError(null)
-    setPhotograph(file)
+    try {
+      const validationError = await validateUploadFileAsync(file)
+      if (validationError) {
+        setPhotograph(null)
+        setUploadError(validationError)
+        inputEl.value = ''
+        return
+      }
+      setUploadError(null)
+      setPhotograph(file)
+    } finally {
+      setIsValidatingFile(false)
+    }
   }
+
+  const isSelectedAlreadySubmitted = selectedCompetition
+    ? submittedCompetitionIds.has(String(selectedCompetition.id))
+    : false
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!selectedCompetition || !photograph) {
       setUploadError('Please select a valid image or PDF file.')
+      return
+    }
+
+    if (isSelectedAlreadySubmitted) {
+      setUploadError(
+        'Already submitted for this contest (এই প্রতিযোগিতায় ইতিমধ্যেই জমা দেওয়া হয়েছে).',
+      )
       return
     }
 
@@ -261,7 +290,26 @@ function Competitions() {
           return
         }
       }
-      const { key } = await uploadFileToB2(photograph)
+
+      if (activeUser && isFirebaseConfigured()) {
+        const alreadyExists = await hasExistingSubmission(
+          activeUser.uid,
+          selectedCompetition.id,
+        )
+        if (alreadyExists) {
+          setSubmittedCompetitionIds((prev) =>
+            new Set(prev).add(String(selectedCompetition.id)),
+          )
+          setUploadError(
+            'Already submitted for this contest (এই প্রতিযোগিতায় ইতিমধ্যেই জমা দেওয়া হয়েছে).',
+          )
+          return
+        }
+      }
+
+      const { key } = await uploadFileToB2(photograph, {
+        competitionId: selectedCompetition.id,
+      })
       await saveCompetitionSubmissionMetadata({
         competitionId: selectedCompetition.id,
         competitionTitle: selectedCompetition.title,
@@ -273,6 +321,9 @@ function Competitions() {
         fileSize: photograph.size,
       })
 
+      setSubmittedCompetitionIds((prev) =>
+        new Set(prev).add(String(selectedCompetition.id)),
+      )
       setRecentSubmissions((prev) => [
         {
           competitionTitle: selectedCompetition.title,
@@ -292,6 +343,17 @@ function Competitions() {
         window.alert('Your submission has been uploaded and recorded.')
       }, 0)
     } catch (error) {
+      const code =
+        error && typeof error === 'object' && 'code' in error ? String(error.code) : ''
+      if (error instanceof UploadConflictError || code === 'permission-denied') {
+        setSubmittedCompetitionIds((prev) =>
+          new Set(prev).add(String(selectedCompetition.id)),
+        )
+        setUploadError(
+          'Already submitted for this contest (এই প্রতিযোগিতায় ইতিমধ্যেই জমা দেওয়া হয়েছে).',
+        )
+        return
+      }
       setUploadError(error instanceof Error ? error.message : 'Upload failed. Please try again.')
     } finally {
       setIsSubmitting(false)
@@ -357,7 +419,11 @@ function Competitions() {
                     <p><span className='comp-label'>Category :</span> {comp.category}</p>
                     <p><span className='comp-label'>Start Date :</span> {comp.startDate}</p>
                     <p><span className='comp-label'>End Date :</span> {comp.endDate}</p>
-                    <span className='comp-participate-hint'>Click to Submit Entry</span>
+                    <span className='comp-participate-hint'>
+                      {submittedCompetitionIds.has(String(comp.id))
+                        ? 'Already Submitted / ইতিমধ্যেই জমা দেওয়া হয়েছে'
+                        : 'Click to Submit Entry'}
+                    </span>
                   </div>
                 </div>
               ))}
@@ -495,9 +561,15 @@ function Competitions() {
                   accept='image/jpeg,image/png,image/webp,application/pdf'
                   className='comp-form-file'
                   onChange={handlePhotoChange}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || isValidatingFile}
                   required
                 />
+                <p className='comp-file-hint'>
+                  Accepted: JPG, PNG, WebP or PDF (max 2 pages). Maximum file size: 5 MB.
+                </p>
+                {isValidatingFile && (
+                  <p className='comp-file-selected'>Checking file...</p>
+                )}
                 {photograph && (
                   <p className='comp-file-selected'>Selected: {photograph.name}</p>
                 )}
@@ -527,9 +599,30 @@ function Competitions() {
                 </div>
               )}
 
+              {isSelectedAlreadySubmitted && (
+                <div className='comp-form-card'>
+                  <p className='comp-file-error' role='alert'>
+                    Already submitted for this contest (এই প্রতিযোগিতায় ইতিমধ্যেই জমা দেওয়া হয়েছে).
+                  </p>
+                </div>
+              )}
+
               <div className='comp-form-actions'>
-                <button type='submit' className='comp-submit-btn' disabled={isSubmitting}>
-                  {isSubmitting ? 'Uploading...' : 'Submit'}
+                <button
+                  type='submit'
+                  className='comp-submit-btn'
+                  disabled={
+                    isSubmitting ||
+                    isValidatingFile ||
+                    isSelectedAlreadySubmitted ||
+                    Boolean(uploadError)
+                  }
+                >
+                  {isSelectedAlreadySubmitted
+                    ? 'Already Submitted'
+                    : isSubmitting
+                      ? 'Uploading...'
+                      : 'Submit'}
                 </button>
               </div>
             </form>

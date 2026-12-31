@@ -8,7 +8,7 @@ export const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
 ])
 
-const DEFAULT_MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024 // 10 MB
+const DEFAULT_MAX_UPLOAD_SIZE_BYTES = 5 * 1024 * 1024 // 5 MB
 const UPLOAD_URL_EXPIRES_IN_SECONDS = 300
 const READ_URL_EXPIRES_IN_SECONDS = 300
 
