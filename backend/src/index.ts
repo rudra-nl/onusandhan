@@ -8,16 +8,38 @@ const port = Number(process.env.PORT) || 3001
 
 const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? 'http://localhost:5173')
   .split(',')
-  .map((origin) => origin.trim())
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
   .filter(Boolean)
+
+const VERCEL_PREVIEW_HOST_RE = /^onusandhan-[a-z0-9-]+-rudraneel-s-projects\.vercel\.app$/i
+
+function isAllowedOrigin(origin: string | undefined): boolean {
+  if (!origin) {
+    return true
+  }
+
+  const normalized = origin.trim().replace(/\/+$/, '')
+  if (allowedOrigins.includes(normalized)) {
+    return true
+  }
+
+  try {
+    const parsed = new URL(normalized)
+    if (parsed.protocol !== 'https:') {
+      return false
+    }
+    return (
+      parsed.hostname === 'onusandhan-delta.vercel.app' ||
+      VERCEL_PREVIEW_HOST_RE.test(parsed.hostname)
+    )
+  } catch {
+    return false
+  }
+}
 
 const corsOptions: CorsOptions = {
   origin(origin, callback) {
-    if (!origin || allowedOrigins.includes(origin)) {
-      callback(null, true)
-      return
-    }
-    callback(new Error(`Origin ${origin} is not allowed by CORS`))
+    callback(null, isAllowedOrigin(origin))
   },
   methods: ['GET', 'POST', 'PUT', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
