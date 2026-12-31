@@ -4,7 +4,7 @@ import Logo from "../../assets/logo.png"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import type { User } from "firebase/auth"
 import type { SetThemeMode, ThemeMode } from "../App"
-import { isFirebaseConfigured, signInWithGoogle, subscribeToAuth } from "../lib/firebase"
+import { isFirebaseConfigured, isOwnerUser, signInWithGoogle, subscribeToAuth } from "../lib/firebase"
 
 interface NavbarProps {
   theme: ThemeMode
@@ -16,22 +16,30 @@ function Navbar({ theme, setTheme }: NavbarProps) {
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const [user, setUser] = useState<User | null>(null)
+  const [signingIn, setSigningIn] = useState(false)
+  const showModeratorLink = isOwnerUser(user)
 
   useEffect(() => {
     return subscribeToAuth(setUser)
   }, [])
 
   const handleJoinOrAccountClick = async () => {
+    if (signingIn) return
     setMenuOpen(false)
     if (user || !isFirebaseConfigured()) {
       navigate("/account")
       return
     }
+    setSigningIn(true)
     try {
-      await signInWithGoogle()
-      navigate("/account")
+      const signedInUser = await signInWithGoogle()
+      if (signedInUser) {
+        navigate("/account")
+      }
     } catch {
       // ignore popup cancellation
+    } finally {
+      setSigningIn(false)
     }
   }
 
@@ -91,6 +99,9 @@ function Navbar({ theme, setTheme }: NavbarProps) {
           </h3>
           <h3><Link to="/highlights" className="nav-link">Highlights</Link></h3>
           <h3><Link to="/competitions" className="nav-link">Competitions</Link></h3>
+          {showModeratorLink && (
+            <h3><Link to="/moderator" className="nav-link">Moderator</Link></h3>
+          )}
         </div>
 
         <div className="nav-actions">
@@ -106,9 +117,10 @@ function Navbar({ theme, setTheme }: NavbarProps) {
           <button
             type="button"
             className="join"
+            disabled={signingIn}
             onClick={handleJoinOrAccountClick}
           >
-            {user ? (user.displayName?.split(" ")[0] || "Account") : "Join Us"}
+            {user ? (user.displayName?.split(" ")[0] || "Account") : signingIn ? "Signing in..." : "Join Us"}
           </button>
           <button
             type="button"
@@ -163,12 +175,22 @@ function Navbar({ theme, setTheme }: NavbarProps) {
             >
               Competitions
             </Link>
+            {showModeratorLink && (
+              <Link
+                to="/moderator"
+                className="mobile-menu-item"
+                onClick={() => setMenuOpen(false)}
+              >
+                Moderator
+              </Link>
+            )}
             <button
               type="button"
               className="mobile-menu-item mobile-menu-join"
+              disabled={signingIn}
               onClick={handleJoinOrAccountClick}
             >
-              {user ? (user.displayName?.split(" ")[0] || "Account") : "Join Us"}
+              {user ? (user.displayName?.split(" ")[0] || "Account") : signingIn ? "Signing in..." : "Join Us"}
             </button>
           </nav>
         </>

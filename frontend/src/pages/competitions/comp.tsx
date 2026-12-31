@@ -3,12 +3,18 @@ import type { User } from 'firebase/auth'
 import './comp.css'
 import { SignedFileViewer } from '../../components/SignedFileViewer'
 import {
+  getCompetitionSubmissionsForModeration,
+  getContestSubmissionCounts,
+  getUserRole,
   getUserSubmissions,
   hasExistingSubmission,
   isFirebaseConfigured,
+  moderateSubmission,
   saveCompetitionSubmissionMetadata,
   signInWithGoogle,
   subscribeToAuth,
+  type CompetitionSubmissionRecord,
+  type UserRole,
 } from '../../lib/firebase'
 import {
   UploadConflictError,
@@ -178,18 +184,35 @@ function Competitions() {
   const [photograph, setPhotograph] = useState<File | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isValidatingFile, setIsValidatingFile] = useState(false)
+  const [signingIn, setSigningIn] = useState(false)
+  const [authNotice, setAuthNotice] = useState<string | null>(null)
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [recentSubmissions, setRecentSubmissions] = useState<SubmittedEntry[]>([])
   const [submittedCompetitionIds, setSubmittedCompetitionIds] = useState<Set<string>>(new Set())
+  const [contestCounts, setContestCounts] = useState<Record<string, number>>({})
+  const [userRole, setUserRole] = useState<UserRole>('user')
+
+  const [moderatingComp, setModeratingComp] = useState<Competition | null>(null)
+  const [modSubmissions, setModSubmissions] = useState<CompetitionSubmissionRecord[]>([])
+  const [modIndex, setModIndex] = useState(0)
+  const [modLoading, setModLoading] = useState(false)
+  const [modSaving, setModSaving] = useState(false)
+  const [modError, setModError] = useState<string | null>(null)
   const visibleLiveCards = useVisibleLiveCards()
+
+  useEffect(() => {
+    void getContestSubmissionCounts().then(setContestCounts)
+  }, [])
 
   useEffect(() => {
     return subscribeToAuth((currentUser) => {
       setUser(currentUser)
       if (!currentUser) {
         setSubmittedCompetitionIds(new Set())
+        setUserRole('user')
         return
       }
+      void getUserRole(currentUser).then(setUserRole)
       getUserSubmissions(currentUser.uid)
         .then((records) => {
           setSubmittedCompetitionIds(
@@ -259,6 +282,68 @@ function Competitions() {
     }
   }
 
+  const handleGoogleSignIn = async () => {
+    if (signingIn) return
+    setSigningIn(true)
+    setAuthNotice(null)
+    try {
+      const signedInUser = await signInWithGoogle()
+      if (!signedInUser) {
+        setAuthNotice('Redirecting to Google Sign-In...')
+      }
+    } catch (error) {
+      setAuthNotice(error instanceof Error ? error.message : 'Google Sign-In failed.')
+    } finally {
+      setSigningIn(false)
+    }
+  }
+
+  const isModerator = userRole === 'admin' || userRole === 'owner'
+
+  const openModerationModal = async (comp: Competition) => {
+    setModeratingComp(comp)
+    setModSubmissions([])
+    setModIndex(0)
+    setModError(null)
+    setModLoading(true)
+    try {
+      const list = await getCompetitionSubmissionsForModeration(comp.id)
+      setModSubmissions(list)
+    } catch (error) {
+      setModError(error instanceof Error ? error.message : 'Failed to load submissions.')
+    } finally {
+      setModLoading(false)
+    }
+  }
+
+  const handleModerateDecision = async (decision: 'approved' | 'rejected') => {
+    const current = modSubmissions[modIndex]
+    if (!current || !user) return
+    setModSaving(true)
+    setModError(null)
+    try {
+      await moderateSubmission(current.id, decision, user.uid)
+      setModSubmissions((prev) =>
+        prev.map((item, idx) =>
+          idx === modIndex ? { ...item, status: decision, reviewedBy: user.uid } : item,
+        ),
+      )
+    } catch (error) {
+      setModError(error instanceof Error ? error.message : 'Failed to save moderation decision.')
+    } finally {
+      setModSaving(false)
+    }
+  }
+
+  const openCompetitionModal = (comp: Competition) => {
+    if (isFirebaseConfigured() && !user) {
+      setAuthNotice('Please sign in with Google before submitting an entry.')
+      void handleGoogleSignIn()
+      return
+    }
+    setSelectedCompetition(comp)
+  }
+
   const isSelectedAlreadySubmitted = selectedCompetition
     ? submittedCompetitionIds.has(String(selectedCompetition.id))
     : false
@@ -267,6 +352,11 @@ function Competitions() {
     event.preventDefault()
     if (!selectedCompetition || !photograph) {
       setUploadError('Please select a valid image or PDF file.')
+      return
+    }
+
+    if (isFirebaseConfigured() && !user) {
+      setUploadError('Please sign in with Google before submitting.')
       return
     }
 
@@ -281,19 +371,9 @@ function Competitions() {
     setUploadError(null)
 
     try {
-      let activeUser = user
-      if (isFirebaseConfigured() && !activeUser) {
-        activeUser = await signInWithGoogle()
-        if (!activeUser) {
-          // Redirect-based sign-in initiated (e.g., popup was blocked)
-          setUploadError('Redirecting to Google Sign-In. Please retry after signing in.')
-          return
-        }
-      }
-
-      if (activeUser && isFirebaseConfigured()) {
+      if (user && isFirebaseConfigured()) {
         const alreadyExists = await hasExistingSubmission(
-          activeUser.uid,
+          user.uid,
           selectedCompetition.id,
         )
         if (alreadyExists) {
@@ -364,7 +444,24 @@ function Competitions() {
     <div className='comp-window'>
       <div className='comp-banner'>
         <h1><u>Participate Now !</u></h1>
-        {/* <p>Click any live or upcoming competition to submit your entry.</p> */}
+        {isFirebaseConfigured() && !user && (
+          <div style={{ marginTop: '12px', display: 'grid', gap: '8px', justifyItems: 'center' }}>
+            <p className='comp-file-hint'>
+              Sign in with Google before participating in a competition.
+            </p>
+            <button
+              type='button'
+              className='comp-submit-btn'
+              disabled={signingIn}
+              onClick={() => void handleGoogleSignIn()}
+            >
+              {signingIn ? 'Signing in...' : 'Sign in with Google'}
+            </button>
+            {authNotice && (
+              <p className='comp-file-error' role='status'>{authNotice}</p>
+            )}
+          </div>
+        )}
       </div>
 
       <section className='comp-section'>
@@ -399,11 +496,11 @@ function Competitions() {
                   key={comp.id}
                   role='button'
                   tabIndex={0}
-                  onClick={() => setSelectedCompetition(comp)}
+                  onClick={() => openCompetitionModal(comp)}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' || event.key === ' ') {
                       event.preventDefault()
-                      setSelectedCompetition(comp)
+                      openCompetitionModal(comp)
                     }
                   }}
                 >
@@ -461,6 +558,21 @@ function Competitions() {
                 <p><span className='comp-label'>Category :</span> {comp.category}</p>
                 <p><span className='comp-label'>Start Date :</span> {comp.startDate}</p>
                 <p><span className='comp-label'>End Date :</span> {comp.endDate}</p>
+                <p>
+                  <span className='comp-label'>Total Submissions :</span>{' '}
+                  {contestCounts[String(comp.id)] ?? 0}
+                </p>
+                {isModerator && (
+                  <div className='comp-moderate-actions'>
+                    <button
+                      type='button'
+                      className='comp-moderate-btn'
+                      onClick={() => void openModerationModal(comp)}
+                    >
+                      Moderate
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           ))}
@@ -578,24 +690,11 @@ function Competitions() {
                 )}
               </div>
 
-              {isFirebaseConfigured() && !user && (
+              {user && (
                 <div className='comp-form-card'>
                   <p className='comp-file-selected'>
-                    Please sign in with Google to save your submission.
+                    Signed in as: {user.displayName || user.email}
                   </p>
-                  <button
-                    type='button'
-                    className='comp-submit-btn'
-                    onClick={() => {
-                      signInWithGoogle().catch((err) => {
-                        setUploadError(
-                          err instanceof Error ? err.message : 'Google Sign-In failed.',
-                        )
-                      })
-                    }}
-                  >
-                    Sign in with Google
-                  </button>
                 </div>
               )}
 
@@ -626,6 +725,107 @@ function Competitions() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {moderatingComp && (
+        <div className='comp-modal-overlay' onClick={() => setModeratingComp(null)}>
+          <div
+            className='comp-modal comp-mod-modal'
+            role='dialog'
+            aria-modal='true'
+            aria-labelledby='comp-mod-modal-title'
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className='comp-modal-accent' />
+            <div className='comp-modal-header'>
+              <div className='comp-modal-title-group'>
+                <h2 id='comp-mod-modal-title'>Moderate: {moderatingComp.title}</h2>
+                {modSubmissions[modIndex] && (
+                  <p className='comp-mod-meta'>
+                    <strong>SL No. {modIndex + 1}</strong> of {modSubmissions.length} &middot;{' '}
+                    <strong>Name:</strong> {modSubmissions[modIndex].name} &middot;{' '}
+                    <span className={`comp-mod-status comp-mod-status-${modSubmissions[modIndex].status}`}>
+                      {modSubmissions[modIndex].status.toUpperCase()}
+                    </span>
+                  </p>
+                )}
+              </div>
+              <button
+                type='button'
+                className='comp-modal-close'
+                aria-label='Close moderation window'
+                onClick={() => setModeratingComp(null)}
+              >
+                <span className='comp-close-plus'>+</span>
+              </button>
+            </div>
+
+            <hr className='comp-mod-divider' />
+
+            <div className='comp-mod-body'>
+              {modLoading && <p>Loading submissions...</p>}
+              {modError && <p className='comp-file-error' role='alert'>{modError}</p>}
+              {!modLoading && !modError && modSubmissions.length === 0 && (
+                <p>No submissions found for this competition.</p>
+              )}
+              {!modLoading && modSubmissions[modIndex] && (
+                <div className='comp-mod-preview'>
+                  <SignedFileViewer
+                    fileKey={modSubmissions[modIndex].fileKey}
+                    contentType={modSubmissions[modIndex].contentType}
+                    fileName={modSubmissions[modIndex].fileName}
+                  />
+                </div>
+              )}
+            </div>
+
+            {!modLoading && modSubmissions[modIndex] && (
+              <div className='comp-mod-controls'>
+                <div className='comp-mod-nav'>
+                  <button
+                    type='button'
+                    className='comp-nav-btn'
+                    aria-label='Previous submission'
+                    disabled={modIndex === 0 || modSaving}
+                    onClick={() => setModIndex((prev) => Math.max(0, prev - 1))}
+                  >
+                    &lt;
+                  </button>
+                  <button
+                    type='button'
+                    className='comp-nav-btn'
+                    aria-label='Next submission'
+                    disabled={modIndex >= modSubmissions.length - 1 || modSaving}
+                    onClick={() =>
+                      setModIndex((prev) => Math.min(modSubmissions.length - 1, prev + 1))
+                    }
+                  >
+                    &gt;
+                  </button>
+                </div>
+
+                <div className='comp-mod-decisions'>
+                  <button
+                    type='button'
+                    className='comp-mod-approve-btn'
+                    disabled={modSaving}
+                    onClick={() => void handleModerateDecision('approved')}
+                  >
+                    Approved
+                  </button>
+                  <button
+                    type='button'
+                    className='comp-mod-reject-btn'
+                    disabled={modSaving}
+                    onClick={() => void handleModerateDecision('rejected')}
+                  >
+                    Not Approved
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

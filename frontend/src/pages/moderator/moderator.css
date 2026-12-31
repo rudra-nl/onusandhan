@@ -1,0 +1,95 @@
+.mod-window {
+  width: 82%;
+  max-width: 980px;
+  margin: 28px auto;
+  padding: 28px;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.mod-header h1 {
+  margin: 0 0 6px;
+  font-size: 1.65rem;
+}
+
+.mod-subtitle {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+}
+
+.mod-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.mod-input,
+.mod-select {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.92rem;
+}
+
+.mod-btn {
+  padding: 10px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background-color: var(--accent-strong);
+  color: #fff8ef;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mod-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.mod-btn-secondary {
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.mod-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.mod-table th,
+.mod-table td {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 0.92rem;
+}
+
+.mod-error {
+  color: #dc2626;
+  font-weight: 600;
+}
+
+.mod-status {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .mod-window {
+    width: 92%;
+    padding: 18px;
+  }
+
+  .mod-form {
+    grid-template-columns: 1fr;
+  }
+}

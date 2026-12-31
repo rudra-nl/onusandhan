@@ -1,6 +1,7 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app'
 import {
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
@@ -16,11 +17,13 @@ import {
   getDoc,
   getDocs,
   getFirestore,
+  increment,
   initializeFirestore,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
   type Firestore,
   type Timestamp,
@@ -80,24 +83,68 @@ export function subscribeToAuth(callback: (user: User | null) => void): () => vo
   return onAuthStateChanged(auth, callback)
 }
 
+function shouldUseRedirectAuth(): boolean {
+  if (typeof window === 'undefined' || typeof window.open !== 'function') {
+    return true
+  }
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
+  return /Android|iPhone|iPad|iPod|Mobile|FBAN|FBAV|Instagram|Line|WhatsApp/i.test(ua)
+}
+
+export async function completeGoogleRedirectSignIn(): Promise<User | null> {
+  const auth = getFirebaseAuth()
+  if (!auth) return null
+  try {
+    const result = await getRedirectResult(auth)
+    return result?.user ?? null
+  } catch {
+    return null
+  }
+}
+
+let signInInFlight: Promise<User | null> | null = null
+
 export async function signInWithGoogle(): Promise<User | null> {
   const auth = getFirebaseAuth()
   if (!auth) {
     throw new Error('Firebase is not configured. Fill in frontend/.env first.')
   }
+
+  if (signInInFlight) {
+    return signInInFlight
+  }
+
   const provider = new GoogleAuthProvider()
-  try {
-    const result = await signInWithPopup(auth, provider)
-    return result.user
-  } catch (error) {
-    const code =
-      error && typeof error === 'object' && 'code' in error ? String(error.code) : ''
-    if (code === 'auth/popup-blocked') {
+
+  signInInFlight = (async () => {
+    if (shouldUseRedirectAuth()) {
       await signInWithRedirect(auth, provider)
       return null
     }
-    throw error
-  }
+
+    try {
+      const result = await signInWithPopup(auth, provider)
+      return result.user
+    } catch (error) {
+      const code =
+        error && typeof error === 'object' && 'code' in error ? String(error.code) : ''
+      const message = error instanceof Error ? error.message : String(error)
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/cancelled-popup-request' ||
+        error instanceof TypeError ||
+        /window\.open/i.test(message)
+      ) {
+        await signInWithRedirect(auth, provider)
+        return null
+      }
+      throw error
+    }
+  })().finally(() => {
+    signInInFlight = null
+  })
+
+  return signInInFlight
 }
 
 export async function signOutUser(): Promise<void> {
@@ -288,6 +335,104 @@ export async function addUserPost(input: {
 // Competition Submissions (`submissions`)
 // ---------------------------------------------------------------------------
 
+export type UserRole = 'owner' | 'admin' | 'user'
+
+export interface RoleRecord {
+  uid: string
+  email: string
+  role: UserRole
+  updatedAtLabel: string
+}
+
+export function isOwnerUser(user: User | null): boolean {
+  if (!user) return false
+  const ownerUid = import.meta.env.VITE_OWNER_UID?.trim()
+  const ownerEmail = import.meta.env.VITE_OWNER_EMAIL?.trim().toLowerCase()
+  if (ownerUid && user.uid === ownerUid) return true
+  if (ownerEmail && user.email && user.email.toLowerCase() === ownerEmail) return true
+  return false
+}
+
+export async function getUserRole(user: User | null): Promise<UserRole> {
+  if (!user) return 'user'
+  if (isOwnerUser(user)) return 'owner'
+
+  const db = getFirebaseDb()
+  if (db) {
+    try {
+      const snap = await getDoc(doc(db, 'roles', user.uid))
+      if (snap.exists()) {
+        const role = snap.data().role
+        if (role === 'owner' || role === 'admin') {
+          return role
+        }
+      }
+    } catch {
+      // fall through to backend check
+    }
+  }
+
+  try {
+    const idToken = await user.getIdToken()
+    const apiBase = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
+    const res = await fetch(`${apiBase}/api/me/role`, {
+      headers: { Authorization: `Bearer ${idToken}` },
+    })
+    if (res.ok) {
+      const data = (await res.json()) as { role?: UserRole }
+      if (data.role === 'owner' || data.role === 'admin') {
+        return data.role
+      }
+    }
+  } catch {
+    // ignore network error
+  }
+
+  return 'user'
+}
+
+export async function listAdminRoles(): Promise<RoleRecord[]> {
+  const db = getFirebaseDb()
+  if (!db) return []
+  const snap = await getDocs(collection(db, 'roles'))
+  return snap.docs.map((docSnap) => {
+    const data = docSnap.data()
+    return {
+      uid: docSnap.id,
+      email: String(data.email ?? ''),
+      role: (data.role as UserRole) ?? 'user',
+      updatedAtLabel: formatTimestamp(data.updatedAt),
+    }
+  })
+}
+
+export async function setUserAdminRole(input: {
+  uid: string
+  email?: string
+  role: 'admin' | 'user'
+  updatedBy: string
+}): Promise<void> {
+  const db = getFirebaseDb()
+  if (!db) {
+    throw new Error('Firebase is not configured.')
+  }
+  const cleanUid = input.uid.trim()
+  if (!cleanUid) {
+    throw new Error('User UID is required.')
+  }
+  await setDoc(
+    doc(db, 'roles', cleanUid),
+    {
+      uid: cleanUid,
+      email: input.email?.trim() ?? '',
+      role: input.role,
+      updatedBy: input.updatedBy,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  )
+}
+
 export interface CompetitionSubmissionMetadata {
   competitionId: string | number
   competitionTitle: string
@@ -299,9 +444,13 @@ export interface CompetitionSubmissionMetadata {
   fileSize: number
 }
 
+export type SubmissionModerationStatus = 'pending' | 'approved' | 'rejected'
+
 export interface CompetitionSubmissionRecord extends CompetitionSubmissionMetadata {
   id: string
   userId: string | null
+  status: SubmissionModerationStatus
+  reviewedBy?: string
   createdAtLabel: string
 }
 
@@ -347,10 +496,86 @@ export async function saveCompetitionSubmissionMetadata(
     fileName: metadata.fileName,
     contentType: metadata.contentType,
     size: Number(metadata.fileSize),
+    status: 'pending',
     createdAt: serverTimestamp(),
   })
 
+  await setDoc(
+    doc(db, 'contestStats', competitionId),
+    {
+      competitionId,
+      count: increment(1),
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  ).catch(() => {
+    // non-fatal if stats update fails
+  })
+
   return { savedToFirestore: true, id: docId }
+}
+
+export async function getContestSubmissionCounts(): Promise<Record<string, number>> {
+  const db = getFirebaseDb()
+  if (!db) return {}
+  try {
+    const snap = await getDocs(collection(db, 'contestStats'))
+    const counts: Record<string, number> = {}
+    for (const docSnap of snap.docs) {
+      const data = docSnap.data()
+      counts[docSnap.id] = Number(data.count ?? 0)
+    }
+    return counts
+  } catch {
+    return {}
+  }
+}
+
+export async function getCompetitionSubmissionsForModeration(
+  competitionId: string | number,
+): Promise<CompetitionSubmissionRecord[]> {
+  const db = getFirebaseDb()
+  if (!db) return []
+  const q = query(
+    collection(db, 'submissions'),
+    where('competitionId', '==', String(competitionId)),
+    orderBy('createdAt', 'asc'),
+  )
+  const snap = await getDocs(q)
+  return snap.docs.map((docSnap) => {
+    const data = docSnap.data()
+    return {
+      id: docSnap.id,
+      userId: String(data.userId ?? ''),
+      competitionId: String(data.competitionId ?? ''),
+      competitionTitle: String(data.competitionTitle ?? ''),
+      name: String(data.name ?? ''),
+      phone: String(data.phone ?? ''),
+      fileKey: String(data.fileKey ?? ''),
+      fileName: String(data.fileName ?? ''),
+      contentType: String(data.contentType ?? ''),
+      fileSize: Number(data.size ?? data.fileSize ?? 0),
+      status: (data.status as SubmissionModerationStatus) ?? 'pending',
+      reviewedBy: data.reviewedBy ? String(data.reviewedBy) : undefined,
+      createdAtLabel: formatTimestamp(data.createdAt),
+    }
+  })
+}
+
+export async function moderateSubmission(
+  docId: string,
+  status: 'approved' | 'rejected',
+  reviewedBy: string,
+): Promise<void> {
+  const db = getFirebaseDb()
+  if (!db) {
+    throw new Error('Firebase is not configured.')
+  }
+  await updateDoc(doc(db, 'submissions', docId), {
+    status,
+    reviewedBy,
+    reviewedAt: serverTimestamp(),
+  })
 }
 
 export async function getUserSubmissions(uid: string): Promise<CompetitionSubmissionRecord[]> {
@@ -375,6 +600,8 @@ export async function getUserSubmissions(uid: string): Promise<CompetitionSubmis
       fileName: String(data.fileName ?? ''),
       contentType: String(data.contentType ?? ''),
       fileSize: Number(data.size ?? data.fileSize ?? 0),
+      status: (data.status as SubmissionModerationStatus) ?? 'pending',
+      reviewedBy: data.reviewedBy ? String(data.reviewedBy) : undefined,
       createdAtLabel: formatTimestamp(data.createdAt),
     }
   })

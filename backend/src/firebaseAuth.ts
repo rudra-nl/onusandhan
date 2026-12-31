@@ -64,7 +64,7 @@ export function getFirebaseProjectId(): string {
 
 export async function verifyFirebaseIdToken(
   authHeader: string | undefined,
-): Promise<{ uid: string; token: string }> {
+): Promise<{ uid: string; email?: string; token: string }> {
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     throw new AuthError(401, 'Missing or invalid Authorization Bearer token.')
   }
@@ -81,6 +81,7 @@ export async function verifyFirebaseIdToken(
     aud?: string
     iss?: string
     sub?: string
+    email?: string
     exp?: number
     iat?: number
   }
@@ -129,7 +130,49 @@ export async function verifyFirebaseIdToken(
     throw new AuthError(401, 'Firebase ID token missing subject.')
   }
 
-  return { uid: payload.sub, token }
+  return {
+    uid: payload.sub,
+    email: typeof payload.email === 'string' ? payload.email : undefined,
+    token,
+  }
+}
+
+export function isOwnerIdentity(uid: string, email?: string): boolean {
+  const ownerUid = process.env.OWNER_UID?.trim()
+  const ownerEmail = process.env.OWNER_EMAIL?.trim().toLowerCase()
+  if (ownerUid && uid === ownerUid) return true
+  if (ownerEmail && email && email.toLowerCase() === ownerEmail) return true
+  return false
+}
+
+export async function getUserRoleFromBackend(
+  uid: string,
+  email: string | undefined,
+  idToken: string,
+): Promise<'owner' | 'admin' | 'user'> {
+  if (isOwnerIdentity(uid, email)) {
+    return 'owner'
+  }
+  const projectId = getFirebaseProjectId()
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    projectId,
+  )}/databases/(default)/documents/roles/${encodeURIComponent(uid)}`
+
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${idToken}` },
+  })
+
+  if (response.status === 200) {
+    const docData = (await response.json()) as {
+      fields?: { role?: { stringValue?: string } }
+    }
+    const role = docData.fields?.role?.stringValue
+    if (role === 'owner' || role === 'admin') {
+      return role
+    }
+  }
+  return 'user'
 }
 
 export async function assertNoExistingSubmission(

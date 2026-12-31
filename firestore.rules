@@ -10,9 +10,39 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    // Super-admin / owner check (set your owner email or UID)
+    function isOwnerAccount() {
+      return isSignedIn() && (
+        request.auth.token.email == 'parvazmusharraf@gmail.com'
+        || (exists(/databases/$(database)/documents/roles/$(request.auth.uid))
+            && get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'owner')
+      );
+    }
+
+    function isAdminOrOwner() {
+      return isOwnerAccount() || (
+        isSignedIn()
+        && exists(/databases/$(database)/documents/roles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role in ['admin', 'owner']
+      );
+    }
+
+    // Role assignments: readable by self or owner; writable only by owner
+    match /roles/{uid} {
+      allow read: if isOwner(uid) || isOwnerAccount();
+      allow write: if isOwnerAccount();
+    }
+
     // User profile documents: strictly owner-only read/write
     match /users/{uid} {
       allow read, write: if isOwner(uid);
+    }
+
+    // Public aggregate submission counts per contest (no PII)
+    match /contestStats/{competitionId} {
+      allow read: if true;
+      allow create, update: if isSignedIn();
+      allow delete: if false;
     }
 
     // Competition submissions (strict 1 submission per account per contest):
@@ -26,12 +56,18 @@ service cloud.firestore {
         && !exists(/databases/$(database)/documents/submissions/$(docId))
         && request.resource.data.fileKey is string
         && request.resource.data.contentType is string;
-      allow read: if isSignedIn() && (
-        resource == null
-          ? docId.matches('^' + request.auth.uid + '_.*')
-          : resource.data.userId == request.auth.uid
+      allow read: if isAdminOrOwner() || (
+        isSignedIn() && (
+          resource == null
+            ? docId.matches('^' + request.auth.uid + '_.*')
+            : resource.data.userId == request.auth.uid
+        )
       );
-      allow update: if false;
+      allow update: if isAdminOrOwner()
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.competitionId == resource.data.competitionId
+        && request.resource.data.fileKey == resource.data.fileKey
+        && request.resource.data.status in ['approved', 'rejected'];
       allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
 

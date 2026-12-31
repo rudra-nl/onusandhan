@@ -6,6 +6,7 @@ import {
   assertNoExistingSubmission,
   AuthError,
   ConflictError,
+  getUserRoleFromBackend,
   verifyFirebaseIdToken,
 } from './firebaseAuth.js'
 
@@ -57,6 +58,16 @@ app.use(express.json({ limit: '1mb' }))
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true })
+})
+
+app.get('/api/me/role', async (req, res, next) => {
+  try {
+    const { uid, email, token } = await verifyFirebaseIdToken(req.headers.authorization)
+    const role = await getUserRoleFromBackend(uid, email, token)
+    res.json({ uid, email: email ?? null, role, isOwner: role === 'owner' })
+  } catch (error) {
+    next(error)
+  }
 })
 
 app.post('/api/upload-url', async (req, res, next) => {

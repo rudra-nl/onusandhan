@@ -422,6 +422,105 @@
   transform: none;
 }
 
+.comp-moderate-actions {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 10px;
+}
+
+.comp-moderate-btn {
+  background-color: var(--accent-strong);
+  color: #fff8ef;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.comp-mod-modal {
+  max-width: 720px;
+}
+
+.comp-mod-meta {
+  margin: 6px 0 0;
+  font-size: 0.92rem;
+  color: var(--text-secondary);
+}
+
+.comp-mod-divider {
+  border: none;
+  border-top: 1px solid var(--border-color);
+  margin: 8px 20px;
+}
+
+.comp-mod-body {
+  padding: 12px 20px;
+}
+
+.comp-mod-preview img {
+  max-width: 100%;
+  max-height: 380px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto;
+  border-radius: 8px;
+}
+
+.comp-mod-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 20px 20px;
+}
+
+.comp-mod-nav,
+.comp-mod-decisions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.comp-mod-approve-btn,
+.comp-mod-reject-btn {
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-weight: 700;
+  cursor: pointer;
+  color: #fff;
+}
+
+.comp-mod-approve-btn {
+  background-color: #15803d;
+}
+
+.comp-mod-reject-btn {
+  background-color: #b91c1c;
+}
+
+.comp-mod-approve-btn:disabled,
+.comp-mod-reject-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.comp-mod-status {
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+
+.comp-mod-status-approved {
+  color: #15803d;
+}
+
+.comp-mod-status-rejected {
+  color: #b91c1c;
+}
+
 @media (max-width: 1024px) {
   .comp-window {
     width: 92%;

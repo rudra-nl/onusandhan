@@ -5,7 +5,9 @@ import Landing from "./pages/landing_page/landing"
 import Account from "./pages/account/acc"
 import Competitions from "./pages/competitions/comp"
 import Highlights from "./pages/highlights/highlights"
+import Moderator from "./pages/moderator/moderator"
 import { Route, Routes } from 'react-router-dom'
+import { completeGoogleRedirectSignIn } from './lib/firebase'
 
 export type ThemeMode = 'black' | 'light'
 export type SetThemeMode = Dispatch<SetStateAction<ThemeMode>>
@@ -26,6 +28,10 @@ function getInitialTheme(): ThemeMode {
 
 function App() {
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme)
+
+  useEffect(() => {
+    void completeGoogleRedirectSignIn()
+  }, [])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -51,6 +57,7 @@ function App() {
           <Route path='/competitions' element={<Competitions />} />
           <Route path='/highlight' element={<Highlights />} />
           <Route path='/highlights' element={<Highlights />} />
+          <Route path='/moderator' element={<Moderator />} />
           <Route path='*' element={<Landing theme={theme} />} />
         </Routes>
       </div>

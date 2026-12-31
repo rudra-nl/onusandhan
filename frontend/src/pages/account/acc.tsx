@@ -8,13 +8,13 @@ import {
   getUserCertificates,
   getUserPosts,
   getUserProfile,
-  isFirebaseConfigured,
+  getUserRole,
   saveUserProfile,
-  signInWithGoogle,
   signOutUser,
   subscribeToAuth,
   type PostCategory,
   type UserProfileData,
+  type UserRole,
 } from '../../lib/firebase'
 import { uploadFileToB2, validateUploadFile } from '../../lib/storageApi'
 import BuildingImg from '../../../assets/building.png'
@@ -82,6 +82,7 @@ const DEFAULT_BANNER_URL =
 
 function Account() {
   const [user, setUser] = useState<User | null>(null)
+  const [userRole, setUserRole] = useState<UserRole>('user')
   const [profile, setProfile] = useState<UserProfileData>(defaultProfile)
   const [certificates, setCertificates] = useState<Certificate[]>(defaultCertificates)
   const [posts, setPosts] = useState<Post[]>(defaultPosts)
@@ -106,12 +107,15 @@ function Account() {
     return subscribeToAuth((currentUser) => {
       setUser(currentUser)
       if (!currentUser) {
+        setUserRole('user')
         setProfile(defaultProfile)
         setDraftProfile(defaultProfile)
         setCertificates(defaultCertificates)
         setPosts(defaultPosts)
         return
       }
+
+      void getUserRole(currentUser).then(setUserRole)
 
       const fallbackProfile: UserProfileData = {
         ...defaultProfile,
@@ -283,6 +287,39 @@ function Account() {
     }
   }
 
+  const handleQuickImageUpload = async (
+    event: ChangeEvent<HTMLInputElement>,
+    target: 'avatar' | 'header',
+  ) => {
+    const file = event.target.files?.[0] ?? null
+    if (!file || !user) return
+    const validationError = validateUploadFile(file)
+    if (validationError) {
+      setStatusError(validationError)
+      event.target.value = ''
+      return
+    }
+    setSavingProfile(true)
+    setStatusError(null)
+    try {
+      const { key } = await uploadFileToB2(file)
+      const nextProfile: UserProfileData = {
+        ...profile,
+        ...(target === 'avatar'
+          ? { avatarFileKey: key, avatarContentType: file.type }
+          : { headerFileKey: key, headerContentType: file.type }),
+      }
+      await saveUserProfile(user.uid, nextProfile)
+      setProfile(nextProfile)
+      setDraftProfile(nextProfile)
+    } catch (error) {
+      setStatusError(error instanceof Error ? error.message : 'Failed to upload image.')
+    } finally {
+      setSavingProfile(false)
+      event.target.value = ''
+    }
+  }
+
   const visibleCertificates = certificates.slice(0, 4)
 
   return (
@@ -299,6 +336,18 @@ function Account() {
             ) : (
               <img src={DEFAULT_BANNER_URL} alt='' />
             )}
+            {user && (
+              <label className='acc-banner-upload-btn'>
+                Upload a banner image
+                <input
+                  type='file'
+                  accept='image/jpeg,image/png,image/webp'
+                  hidden
+                  disabled={savingProfile}
+                  onChange={(e) => void handleQuickImageUpload(e, 'header')}
+                />
+              </label>
+            )}
           </div>
         </div>
         <div className='profile-pic'>
@@ -311,37 +360,47 @@ function Account() {
           ) : (
             <img src={DEFAULT_BANNER_URL} alt='' />
           )}
+          {user && (
+            <label className='acc-avatar-upload-btn' title='Upload profile picture'>
+              <svg
+                width='20'
+                height='20'
+                viewBox='0 0 24 24'
+                fill='none'
+                stroke='currentColor'
+                strokeWidth='2'
+                strokeLinecap='round'
+                strokeLinejoin='round'
+                aria-hidden='true'
+              >
+                <path d='M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z' />
+                <circle cx='12' cy='13' r='4' />
+              </svg>
+              <input
+                type='file'
+                accept='image/jpeg,image/png,image/webp'
+                hidden
+                disabled={savingProfile}
+                onChange={(e) => void handleQuickImageUpload(e, 'avatar')}
+              />
+            </label>
+          )}
         </div>
       </div>
 
       <div className='about'>
         <h1>{profile.displayName}</h1>
         <h3>{profile.bio}</h3>
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '12px' }}>
-          {!user ? (
-            isFirebaseConfigured() && (
-              <button
-                type='button'
-                onClick={() => {
-                  signInWithGoogle().catch((err) => {
-                    setStatusError(err instanceof Error ? err.message : 'Sign-in failed.')
-                  })
-                }}
-              >
-                Sign in with Google to Save Profile &amp; Uploads
-              </button>
-            )
-          ) : (
-            <>
-              <button type='button' onClick={() => setIsEditingProfile((prev) => !prev)}>
-                {isEditingProfile ? 'Cancel Edit' : 'Edit Profile'}
-              </button>
-              <button type='button' onClick={() => signOutUser()}>
-                Sign Out
-              </button>
-            </>
-          )}
-        </div>
+        {user && (
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '12px' }}>
+            <button type='button' onClick={() => setIsEditingProfile((prev) => !prev)}>
+              {isEditingProfile ? 'Cancel Edit' : 'Edit Profile'}
+            </button>
+            <button type='button' onClick={() => signOutUser()}>
+              Sign Out
+            </button>
+          </div>
+        )}
         {statusError && (
           <p role='alert' style={{ color: '#dc2626', marginTop: '8px' }}>
             {statusError}
@@ -436,6 +495,12 @@ function Account() {
                 <td>E-MAIL</td>
                 <td>{profile.email}</td>
               </tr>
+              {(userRole === 'admin' || userRole === 'owner') && (
+                <tr>
+                  <td>ROLE</td>
+                  <td>{userRole === 'owner' ? 'Owner (Admin)' : 'Admin'}</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
