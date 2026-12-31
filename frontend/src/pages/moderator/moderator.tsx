@@ -18,7 +18,7 @@ function Moderator() {
   const [roles, setRoles] = useState<RoleRecord[]>([])
   const [targetUid, setTargetUid] = useState('')
   const [targetEmail, setTargetEmail] = useState('')
-  const [targetRole, setTargetRole] = useState<'admin' | 'user'>('admin')
+  const [targetRole, setTargetRole] = useState<'admin' | 'user' | 'owner'>('admin')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -93,7 +93,6 @@ function Moderator() {
         uid: targetUid,
         email: targetEmail,
         role: targetRole,
-        updatedBy: user.uid,
       })
       setMessage(`Updated ${targetUid.trim()} to ${targetRole}.`)
       setTargetUid('')
@@ -116,7 +115,6 @@ function Moderator() {
         uid: record.uid,
         email: record.email,
         role: nextRole,
-        updatedBy: user.uid,
       })
       setMessage(`Updated ${record.uid} to ${nextRole}.`)
       await refreshRoles()
@@ -155,10 +153,11 @@ function Moderator() {
         <select
           className='mod-select'
           value={targetRole}
-          onChange={(e) => setTargetRole(e.target.value as 'admin' | 'user')}
+          onChange={(e) => setTargetRole(e.target.value as 'admin' | 'user' | 'owner')}
         >
           <option value='admin'>admin</option>
           <option value='user'>user</option>
+          <option value='owner'>owner</option>
         </select>
         <button type='submit' className='mod-btn' disabled={saving}>
           {saving ? 'Saving...' : 'Save Role'}

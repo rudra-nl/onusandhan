@@ -409,28 +409,36 @@ export async function listAdminRoles(): Promise<RoleRecord[]> {
 export async function setUserAdminRole(input: {
   uid: string
   email?: string
-  role: 'admin' | 'user'
-  updatedBy: string
+  role: 'admin' | 'user' | 'owner'
 }): Promise<void> {
-  const db = getFirebaseDb()
-  if (!db) {
-    throw new Error('Firebase is not configured.')
-  }
   const cleanUid = input.uid.trim()
   if (!cleanUid) {
     throw new Error('User UID is required.')
   }
-  await setDoc(
-    doc(db, 'roles', cleanUid),
-    {
+
+  const idToken = await getAuthIdToken()
+  if (!idToken) {
+    throw new Error('Please sign in before updating roles.')
+  }
+
+  const apiBase = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
+  const response = await fetch(`${apiBase}/api/moderator/roles`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({
       uid: cleanUid,
       email: input.email?.trim() ?? '',
       role: input.role,
-      updatedBy: input.updatedBy,
-      updatedAt: serverTimestamp(),
-    },
-    { merge: true },
-  )
+    }),
+  })
+
+  const payload = (await response.json().catch(() => ({}))) as { error?: string }
+  if (!response.ok) {
+    throw new Error(payload.error || `Role update failed (${response.status}).`)
+  }
 }
 
 export interface CompetitionSubmissionMetadata {

@@ -2,6 +2,7 @@ import 'dotenv/config'
 import cors, { type CorsOptions } from 'cors'
 import express from 'express'
 import { createPresignedReadUrl, createPresignedUploadUrl, ValidationError } from './b2.js'
+import { upsertUserRole, verifyModeratorCaller } from './firebaseAdmin.js'
 import {
   assertNoExistingSubmission,
   AuthError,
@@ -65,6 +66,21 @@ app.get('/api/me/role', async (req, res, next) => {
     const { uid, email, token } = await verifyFirebaseIdToken(req.headers.authorization)
     const role = await getUserRoleFromBackend(uid, email, token)
     res.json({ uid, email: email ?? null, role, isOwner: role === 'owner' })
+  } catch (error) {
+    next(error)
+  }
+})
+
+app.post('/api/moderator/roles', async (req, res, next) => {
+  try {
+    const caller = await verifyModeratorCaller(req.headers.authorization)
+    const result = await upsertUserRole({
+      uid: req.body?.uid,
+      email: req.body?.email,
+      role: req.body?.role,
+      updatedBy: caller.uid,
+    })
+    res.json({ ok: true, ...result })
   } catch (error) {
     next(error)
   }
