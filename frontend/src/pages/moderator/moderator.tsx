@@ -4,6 +4,7 @@ import './moderator.css'
 import { useAuthRole } from '../../hooks/useAuthRole'
 import {
   listAdminRoles,
+  removeUserRole,
   setUserAdminRole,
   type RoleRecord,
 } from '../../lib/firebase'
@@ -122,6 +123,21 @@ function Moderator() {
     }
   }
 
+  const handleRemoveRole = async (record: RoleRecord) => {
+    setSaving(true)
+    setError(null)
+    setMessage(null)
+    try {
+      await removeUserRole(record.uid)
+      setMessage(`Removed ${record.uid} from roles.`)
+      await refreshRoles()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to remove role.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <div className='mod-window'>
       <div className='mod-header'>
@@ -186,7 +202,7 @@ function Moderator() {
                 <td>{rec.email || '—'}</td>
                 <td>{rec.role}</td>
                 <td>{rec.updatedAtLabel}</td>
-                <td>
+                <td style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   <button
                     type='button'
                     className='mod-btn mod-btn-secondary'
@@ -194,6 +210,14 @@ function Moderator() {
                     onClick={() => void handleQuickToggle(rec)}
                   >
                     {rec.role === 'admin' ? 'Revoke Admin' : 'Grant Admin'}
+                  </button>
+                  <button
+                    type='button'
+                    className='mod-btn mod-btn-secondary'
+                    disabled={saving}
+                    onClick={() => void handleRemoveRole(rec)}
+                  >
+                    Remove
                   </button>
                 </td>
               </tr>

@@ -142,3 +142,13 @@ export async function upsertUserRole(input: {
 
   return { uid: targetUid, role }
 }
+
+export async function deleteUserRole(uid: unknown): Promise<{ uid: string }> {
+  if (typeof uid !== 'string' || uid.trim().length === 0) {
+    throw new ValidationError('Target user uid is required.')
+  }
+  const targetUid = uid.trim()
+  const db = getAdminDb()
+  await db.collection('roles').doc(targetUid).delete()
+  return { uid: targetUid }
+}

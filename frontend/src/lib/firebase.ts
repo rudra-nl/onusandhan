@@ -441,6 +441,34 @@ export async function setUserAdminRole(input: {
   }
 }
 
+export async function removeUserRole(uid: string): Promise<void> {
+  const cleanUid = uid.trim()
+  if (!cleanUid) {
+    throw new Error('User UID is required.')
+  }
+
+  const idToken = await getAuthIdToken()
+  if (!idToken) {
+    throw new Error('Please sign in before removing roles.')
+  }
+
+  const apiBase = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
+  const response = await fetch(
+    `${apiBase}/api/moderator/roles/${encodeURIComponent(cleanUid)}`,
+    {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+      },
+    },
+  )
+
+  const payload = (await response.json().catch(() => ({}))) as { error?: string }
+  if (!response.ok) {
+    throw new Error(payload.error || `Role removal failed (${response.status}).`)
+  }
+}
+
 export interface CompetitionSubmissionMetadata {
   competitionId: string | number
   competitionTitle: string
@@ -684,6 +712,22 @@ export async function createCompetitionEvent(input: {
     id: docRef.id,
     ...input,
   }
+}
+
+export async function updateCompetitionDeadline(input: {
+  competitionId: string
+  endDate: string
+  endTimestampMs: number
+}): Promise<void> {
+  const db = getFirebaseDb()
+  if (!db) {
+    throw new Error('Firebase is not configured.')
+  }
+  await updateDoc(doc(db, 'competitions', input.competitionId), {
+    endDate: input.endDate,
+    endTimestampMs: input.endTimestampMs,
+    updatedAt: serverTimestamp(),
+  })
 }
 
 // ---------------------------------------------------------------------------

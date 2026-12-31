@@ -2,7 +2,7 @@ import 'dotenv/config'
 import cors, { type CorsOptions } from 'cors'
 import express from 'express'
 import { createPresignedReadUrl, createPresignedUploadUrl, ValidationError } from './b2.js'
-import { upsertUserRole, verifyModeratorCaller } from './firebaseAdmin.js'
+import { deleteUserRole, upsertUserRole, verifyModeratorCaller } from './firebaseAdmin.js'
 import {
   assertNoExistingSubmission,
   AuthError,
@@ -80,6 +80,19 @@ app.post('/api/moderator/roles', async (req, res, next) => {
       role: req.body?.role,
       updatedBy: caller.uid,
     })
+    res.json({ ok: true, ...result })
+  } catch (error) {
+    next(error)
+  }
+})
+
+app.delete('/api/moderator/roles/:uid', async (req, res, next) => {
+  try {
+    const caller = await verifyModeratorCaller(req.headers.authorization)
+    if (req.params.uid === caller.uid) {
+      throw new ValidationError('You cannot remove your own owner role.')
+    }
+    const result = await deleteUserRole(req.params.uid)
     res.json({ ok: true, ...result })
   } catch (error) {
     next(error)

@@ -13,6 +13,7 @@ import {
   moderateSubmission,
   saveCompetitionSubmissionMetadata,
   signInWithGoogle,
+  updateCompetitionDeadline,
   type CompetitionSubmissionRecord,
 } from '../../lib/firebase'
 import {
@@ -226,6 +227,11 @@ function Competitions() {
   const [createImageFile, setCreateImageFile] = useState<File | null>(null)
   const [creatingEvent, setCreatingEvent] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
+
+  const [editingDeadlineComp, setEditingDeadlineComp] = useState<Competition | null>(null)
+  const [editDeadlineValue, setEditDeadlineValue] = useState('')
+  const [savingDeadline, setSavingDeadline] = useState(false)
+  const [editDeadlineError, setEditDeadlineError] = useState<string | null>(null)
 
   const [moderatingComp, setModeratingComp] = useState<Competition | null>(null)
   const [modSubmissions, setModSubmissions] = useState<CompetitionSubmissionRecord[]>([])
@@ -490,6 +496,58 @@ function Competitions() {
     }
   }
 
+  const openEditDeadlineModal = (comp: Competition) => {
+    setEditingDeadlineComp(comp)
+    setEditDeadlineError(null)
+    const endMs = comp.endTimestampMs || parseDateMs(comp.endDate, true)
+    if (endMs > 0) {
+      const d = new Date(endMs)
+      const pad = (n: number) => String(n).padStart(2, '0')
+      const localIso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+      setEditDeadlineValue(localIso)
+    } else {
+      setEditDeadlineValue('')
+    }
+  }
+
+  const handleSaveDeadline = async (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!editingDeadlineComp || typeof editingDeadlineComp.id !== 'string') return
+
+    const newEndMs = new Date(editDeadlineValue).getTime()
+    if (Number.isNaN(newEndMs) || newEndMs <= 0) {
+      setEditDeadlineError('Please enter a valid deadline date and time.')
+      return
+    }
+
+    setSavingDeadline(true)
+    setEditDeadlineError(null)
+    const formattedEndDate = formatDisplayDate(editDeadlineValue)
+
+    try {
+      await updateCompetitionDeadline({
+        competitionId: editingDeadlineComp.id,
+        endDate: formattedEndDate,
+        endTimestampMs: newEndMs,
+      })
+
+      setDynamicCompetitions((prev) =>
+        prev.map((item) =>
+          item.id === editingDeadlineComp.id
+            ? { ...item, endDate: formattedEndDate, endTimestampMs: newEndMs }
+            : item,
+        ),
+      )
+      setEditingDeadlineComp(null)
+    } catch (error) {
+      setEditDeadlineError(
+        error instanceof Error ? error.message : 'Failed to update deadline.',
+      )
+    } finally {
+      setSavingDeadline(false)
+    }
+  }
+
   const openCompetitionModal = (comp: Competition) => {
     if (isFirebaseConfigured() && !user) {
       setAuthNotice('Please sign in with Google before submitting an entry.')
@@ -696,6 +754,20 @@ function Competitions() {
                         ? 'Already Submitted / ইতিমধ্যেই জমা দেওয়া হয়েছে'
                         : 'Click to Submit Entry'}
                     </span>
+                    {isModerator && typeof comp.id === 'string' && (
+                      <div
+                        className='comp-moderate-actions'
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        <button
+                          type='button'
+                          className='comp-moderate-btn'
+                          onClick={() => openEditDeadlineModal(comp)}
+                        >
+                          Edit Deadline
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -764,7 +836,7 @@ function Competitions() {
                   </div>
                 )}
                 {isModerator && (
-                  <div className='comp-moderate-actions'>
+                  <div className='comp-moderate-actions' style={{ gap: '8px', flexWrap: 'wrap' }}>
                     <button
                       type='button'
                       className='comp-moderate-btn'
@@ -772,6 +844,15 @@ function Competitions() {
                     >
                       Moderate
                     </button>
+                    {typeof comp.id === 'string' && (
+                      <button
+                        type='button'
+                        className='comp-moderate-btn'
+                        onClick={() => openEditDeadlineModal(comp)}
+                      >
+                        Edit Deadline
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -1149,6 +1230,64 @@ function Competitions() {
               <div className='comp-form-actions'>
                 <button type='submit' className='comp-submit-btn' disabled={creatingEvent}>
                   {creatingEvent ? 'Creating...' : 'Create Event'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {editingDeadlineComp && isModerator && (
+        <div
+          className='comp-modal-overlay'
+          onClick={() => !savingDeadline && setEditingDeadlineComp(null)}
+        >
+          <div
+            className='comp-modal'
+            role='dialog'
+            aria-modal='true'
+            aria-labelledby='comp-edit-deadline-title'
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className='comp-modal-accent' />
+            <div className='comp-modal-header'>
+              <div className='comp-modal-title-group'>
+                <h2 id='comp-edit-deadline-title'>
+                  Edit Deadline: {editingDeadlineComp.title}
+                </h2>
+              </div>
+              <button
+                type='button'
+                className='comp-modal-close'
+                aria-label='Close edit deadline modal'
+                onClick={() => !savingDeadline && setEditingDeadlineComp(null)}
+              >
+                <span className='comp-close-plus'>+</span>
+              </button>
+            </div>
+
+            <form className='comp-gform' onSubmit={handleSaveDeadline}>
+              <div className='comp-form-card'>
+                <label className='comp-form-label' htmlFor='edit-deadline-input'>
+                  New Deadline (Date &amp; Time) <span className='comp-required'>*</span>
+                </label>
+                <input
+                  id='edit-deadline-input'
+                  type='datetime-local'
+                  className='comp-form-input'
+                  value={editDeadlineValue}
+                  onChange={(e) => setEditDeadlineValue(e.target.value)}
+                  disabled={savingDeadline}
+                  required
+                />
+                {editDeadlineError && (
+                  <p className='comp-file-error' role='alert'>{editDeadlineError}</p>
+                )}
+              </div>
+
+              <div className='comp-form-actions'>
+                <button type='submit' className='comp-submit-btn' disabled={savingDeadline}>
+                  {savingDeadline ? 'Saving...' : 'Save Deadline'}
                 </button>
               </div>
             </form>
