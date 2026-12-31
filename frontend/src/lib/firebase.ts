@@ -200,15 +200,29 @@ export async function saveUserProfile(uid: string, profile: UserProfileData): Pr
   if (!db) {
     throw new Error('Firebase is not configured.')
   }
-  await setDoc(
-    doc(db, 'users', uid),
-    {
-      ...profile,
-      userId: uid,
-      updatedAt: serverTimestamp(),
-    },
-    { merge: true },
-  )
+  const cleanPayload: Record<string, unknown> = {
+    displayName: profile.displayName ?? '',
+    bio: profile.bio ?? '',
+    college: profile.college ?? '',
+    stream: profile.stream ?? '',
+    email: profile.email ?? '',
+    userId: uid,
+    updatedAt: serverTimestamp(),
+  }
+  if (profile.avatarFileKey !== undefined) {
+    cleanPayload.avatarFileKey = profile.avatarFileKey
+  }
+  if (profile.avatarContentType !== undefined) {
+    cleanPayload.avatarContentType = profile.avatarContentType
+  }
+  if (profile.headerFileKey !== undefined) {
+    cleanPayload.headerFileKey = profile.headerFileKey
+  }
+  if (profile.headerContentType !== undefined) {
+    cleanPayload.headerContentType = profile.headerContentType
+  }
+
+  await setDoc(doc(db, 'users', uid), cleanPayload, { merge: true })
 }
 
 // ---------------------------------------------------------------------------

@@ -17,6 +17,7 @@ import {
   type CompetitionSubmissionRecord,
 } from '../../lib/firebase'
 import {
+  formatUploadError,
   UploadConflictError,
   uploadFileToB2,
   validateUploadFileAsync,
@@ -232,6 +233,7 @@ function Competitions() {
   const [editDeadlineValue, setEditDeadlineValue] = useState('')
   const [savingDeadline, setSavingDeadline] = useState(false)
   const [editDeadlineError, setEditDeadlineError] = useState<string | null>(null)
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
 
   const [moderatingComp, setModeratingComp] = useState<Competition | null>(null)
   const [modSubmissions, setModSubmissions] = useState<CompetitionSubmissionRecord[]>([])
@@ -269,6 +271,12 @@ function Competitions() {
     }, 30_000)
     return () => window.clearInterval(timer)
   }, [])
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(null), 4500)
+    return () => window.clearTimeout(timer)
+  }, [toast])
 
   useEffect(() => {
     if (!user) {
@@ -450,19 +458,28 @@ function Competitions() {
     setCreateError(null)
 
     try {
-      const { key } = await uploadFileToB2(createImageFile)
-      const created = await createCompetitionEvent({
-        title: createTitle.trim(),
-        theme: createTheme.trim(),
-        category: createCategory.trim(),
-        startDate: formatDisplayDate(createStartDate),
-        endDate: formatDisplayDate(createEndDate),
-        startTimestampMs: startMs,
-        endTimestampMs: endMs,
-        imageFileKey: key,
-        imageContentType: createImageFile.type,
-        createdBy: user.uid,
-      })
+      const { key } = await uploadFileToB2(createImageFile, { purpose: 'event-cover' })
+      let created
+      try {
+        created = await createCompetitionEvent({
+          title: createTitle.trim(),
+          theme: createTheme.trim(),
+          category: createCategory.trim(),
+          startDate: formatDisplayDate(createStartDate),
+          endDate: formatDisplayDate(createEndDate),
+          startTimestampMs: startMs,
+          endTimestampMs: endMs,
+          imageFileKey: key,
+          imageContentType: createImageFile.type,
+          createdBy: user.uid,
+        })
+      } catch (firestoreErr) {
+        const msg =
+          firestoreErr instanceof Error
+            ? firestoreErr.message
+            : 'Failed to save event to Firestore.'
+        throw new Error(`[firestore-write] ${msg}`, { cause: firestoreErr })
+      }
 
       setDynamicCompetitions((prev) => [
         {
@@ -489,8 +506,9 @@ function Competitions() {
       setCreateStartDate('')
       setCreateEndDate('')
       setCreateImageFile(null)
+      setToast({ type: 'success', message: 'Competition event created.' })
     } catch (error) {
-      setCreateError(error instanceof Error ? error.message : 'Failed to create event.')
+      setCreateError(formatUploadError(error, 'Failed to create event.'))
     } finally {
       setCreatingEvent(false)
     }
@@ -539,6 +557,7 @@ function Competitions() {
         ),
       )
       setEditingDeadlineComp(null)
+      setToast({ type: 'success', message: 'Competition deadline updated.' })
     } catch (error) {
       setEditDeadlineError(
         error instanceof Error ? error.message : 'Failed to update deadline.',
@@ -586,34 +605,57 @@ function Competitions() {
 
     try {
       if (user && isFirebaseConfigured()) {
-        const alreadyExists = await hasExistingSubmission(
-          user.uid,
-          selectedCompetition.id,
-        )
-        if (alreadyExists) {
-          setSubmittedCompetitionIds((prev) =>
-            new Set(prev).add(String(selectedCompetition.id)),
+        try {
+          const alreadyExists = await hasExistingSubmission(
+            user.uid,
+            selectedCompetition.id,
           )
-          setUploadError(
-            'Already submitted for this contest (এই প্রতিযোগিতায় ইতিমধ্যেই জমা দেওয়া হয়েছে).',
-          )
-          return
+          if (alreadyExists) {
+            setSubmittedCompetitionIds((prev) =>
+              new Set(prev).add(String(selectedCompetition.id)),
+            )
+            setUploadError(
+              'Already submitted for this contest (এই প্রতিযোগিতায় ইতিমধ্যেই জমা দেওয়া হয়েছে).',
+            )
+            return
+          }
+        } catch (checkErr) {
+          if (import.meta.env.DEV) {
+            console.warn('Pre-upload duplicate check skipped:', checkErr)
+          }
         }
       }
 
       const { key } = await uploadFileToB2(photograph, {
         competitionId: selectedCompetition.id,
+        purpose: 'submission',
       })
-      await saveCompetitionSubmissionMetadata({
-        competitionId: selectedCompetition.id,
-        competitionTitle: selectedCompetition.title,
-        name: name.trim(),
-        phone: phone.trim(),
-        fileKey: key,
-        fileName: photograph.name,
-        contentType: photograph.type,
-        fileSize: photograph.size,
-      })
+
+      try {
+        await saveCompetitionSubmissionMetadata({
+          competitionId: selectedCompetition.id,
+          competitionTitle: selectedCompetition.title,
+          name: name.trim(),
+          phone: phone.trim(),
+          fileKey: key,
+          fileName: photograph.name,
+          contentType: photograph.type,
+          fileSize: photograph.size,
+        })
+      } catch (firestoreErr) {
+        const code =
+          firestoreErr && typeof firestoreErr === 'object' && 'code' in firestoreErr
+            ? String(firestoreErr.code)
+            : ''
+        if (code === 'permission-denied') {
+          throw firestoreErr
+        }
+        const msg =
+          firestoreErr instanceof Error
+            ? firestoreErr.message
+            : 'Failed to save submission.'
+        throw new Error(`[firestore-write] ${msg}`, { cause: firestoreErr })
+      }
 
       setSubmittedCompetitionIds((prev) =>
         new Set(prev).add(String(selectedCompetition.id)),
@@ -633,9 +675,10 @@ function Competitions() {
       setName('')
       setPhone('')
       setPhotograph(null)
-      setTimeout(() => {
-        window.alert('Your submission has been uploaded and recorded.')
-      }, 0)
+      setToast({
+        type: 'success',
+        message: 'Your submission has been uploaded and recorded.',
+      })
     } catch (error) {
       const code =
         error && typeof error === 'object' && 'code' in error ? String(error.code) : ''
@@ -648,7 +691,7 @@ function Competitions() {
         )
         return
       }
-      setUploadError(error instanceof Error ? error.message : 'Upload failed. Please try again.')
+      setUploadError(formatUploadError(error, 'Upload failed. Please try again.'))
     } finally {
       setIsSubmitting(false)
     }
@@ -656,6 +699,22 @@ function Competitions() {
 
   return (
     <div className='comp-window'>
+      {toast && (
+        <div
+          className={`comp-toast comp-toast-${toast.type}`}
+          role={toast.type === 'error' ? 'alert' : 'status'}
+        >
+          <span>{toast.message}</span>
+          <button
+            type='button'
+            className='comp-toast-close'
+            aria-label='Dismiss notification'
+            onClick={() => setToast(null)}
+          >
+            &times;
+          </button>
+        </div>
+      )}
       <div className='comp-banner'>
         <h1><u>Participate Now !</u></h1>
         {isFirebaseConfigured() && !user && (

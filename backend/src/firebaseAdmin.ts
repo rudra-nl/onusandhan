@@ -1,4 +1,4 @@
-import { ValidationError } from './b2.js'
+import { ConfigError, ValidationError } from './b2.js'
 import {
   AuthError,
   getFirebaseProjectId,
@@ -75,7 +75,8 @@ export async function verifyModeratorCaller(
     }
   } catch (error) {
     if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()) {
-      throw new Error(
+      throw new ConfigError(
+        'FIREBASE_ADMIN_MISSING_ENV',
         'Firebase Admin credentials are not configured on the server. Set FIREBASE_SERVICE_ACCOUNT_JSON or MODERATOR_UIDS.',
       )
     }
@@ -102,7 +103,15 @@ export async function upsertUserRole(input: {
   const email = typeof input.email === 'string' ? input.email.trim() : ''
   const role: AssignableRole = input.role
 
-  const { db, FieldValue } = await getAdminFirestore()
+  const { db, FieldValue } = await getAdminFirestore().catch((err: unknown) => {
+    if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()) {
+      throw new ConfigError(
+        'FIREBASE_ADMIN_MISSING_ENV',
+        'Firebase Admin credentials are not configured on the server. Set FIREBASE_SERVICE_ACCOUNT_JSON.',
+      )
+    }
+    throw err
+  })
   await db.collection('roles').doc(targetUid).set(
     {
       uid: targetUid,

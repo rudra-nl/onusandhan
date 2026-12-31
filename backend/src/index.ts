@@ -146,7 +146,11 @@ app.use((err: unknown, req: express.Request, res: express.Response, _next: expre
   }
 
   const errorCode = err instanceof ConfigError ? err.code : 'INTERNAL_SERVER_ERROR'
-  const stage = err instanceof ConfigError ? 'b2_config' : 'handler'
+  const stage = err instanceof ConfigError
+    ? err.code.startsWith('FIREBASE_ADMIN')
+      ? 'firebase_admin_config'
+      : 'b2_config'
+    : 'handler'
 
   console.error('Unhandled API error', {
     method: req.method,

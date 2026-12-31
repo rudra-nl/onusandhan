@@ -10,7 +10,7 @@ import {
   type PostCategory,
   type UserProfileData,
 } from '../../lib/firebase'
-import { uploadFileToB2, UploadStepError, validateUploadFile } from '../../lib/storageApi'
+import { formatUploadError, uploadFileToB2, validateUploadFile } from '../../lib/storageApi'
 import BuildingImg from '../../../assets/building.png'
 import DrawingImg from '../../../assets/drawing-removebg-preview.png'
 import PhotographyImg from '../../../assets/photography-removebg-preview.png'
@@ -81,6 +81,7 @@ function Account() {
   const [posts, setPosts] = useState<Post[]>(defaultPosts)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const [avatarError, setAvatarError] = useState<string | null>(null)
+  const [avatarSuccess, setAvatarSuccess] = useState<string | null>(null)
 
   useEffect(() => {
     if (!user) {
@@ -154,8 +155,11 @@ function Account() {
     }
     setUploadingAvatar(true)
     setAvatarError(null)
+    setAvatarSuccess(null)
     try {
-      const { key } = await uploadFileToB2(file)
+      const { key } = await uploadFileToB2(file, {
+        purpose: target === 'avatar' ? 'avatar' : 'banner',
+      })
       const nextProfile: UserProfileData = {
         ...activeProfile,
         ...(target === 'avatar'
@@ -172,14 +176,13 @@ function Account() {
         throw new Error(`[firestore-write] ${msg}`, { cause: firestoreErr })
       }
       setProfile(nextProfile)
+      setAvatarSuccess(
+        target === 'avatar'
+          ? 'Profile picture updated.'
+          : 'Banner image updated.',
+      )
     } catch (error) {
-      if (error instanceof UploadStepError) {
-        setAvatarError(`[${error.step}] ${error.message}`)
-      } else {
-        setAvatarError(
-          error instanceof Error ? error.message : 'Failed to upload image.',
-        )
-      }
+      setAvatarError(formatUploadError(error, 'Failed to upload image.'))
     } finally {
       setUploadingAvatar(false)
       event.target.value = ''
@@ -260,6 +263,11 @@ function Account() {
         {avatarError && (
           <p role='alert' style={{ color: '#dc2626', fontSize: '0.85rem' }}>
             {avatarError}
+          </p>
+        )}
+        {avatarSuccess && (
+          <p role='status' style={{ color: '#16a34a', fontSize: '0.85rem', fontWeight: 600 }}>
+            {avatarSuccess}
           </p>
         )}
       </div>

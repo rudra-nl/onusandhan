@@ -69,9 +69,21 @@ export async function validateUploadFileAsync(file: File): Promise<string | null
   return null
 }
 
+export type UploadPurpose = 'avatar' | 'banner' | 'event-cover' | 'submission'
+
+export function formatUploadError(error: unknown, fallbackMessage: string): string {
+  if (error instanceof UploadStepError) {
+    return `[${error.step}] ${error.message}`
+  }
+  if (error instanceof Error) {
+    return error.message
+  }
+  return fallbackMessage
+}
+
 export async function uploadFileToB2(
   file: File,
-  options?: { competitionId?: string | number },
+  options?: { competitionId?: string | number; purpose?: UploadPurpose },
 ): Promise<{ key: string }> {
   const validationError = await validateUploadFileAsync(file)
   if (validationError) {
@@ -99,6 +111,7 @@ export async function uploadFileToB2(
         fileName: file.name,
         contentType: file.type,
         size: file.size,
+        purpose: options?.purpose ?? 'submission',
         ...(options?.competitionId !== undefined
           ? { competitionId: String(options.competitionId) }
           : {}),
