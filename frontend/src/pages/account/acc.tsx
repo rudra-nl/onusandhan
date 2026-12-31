@@ -10,7 +10,7 @@ import {
   type PostCategory,
   type UserProfileData,
 } from '../../lib/firebase'
-import { uploadFileToB2, validateUploadFile } from '../../lib/storageApi'
+import { uploadFileToB2, UploadStepError, validateUploadFile } from '../../lib/storageApi'
 import BuildingImg from '../../../assets/building.png'
 import DrawingImg from '../../../assets/drawing-removebg-preview.png'
 import PhotographyImg from '../../../assets/photography-removebg-preview.png'
@@ -162,12 +162,24 @@ function Account() {
           ? { avatarFileKey: key, avatarContentType: file.type }
           : { headerFileKey: key, headerContentType: file.type }),
       }
-      await saveUserProfile(user.uid, nextProfile)
+      try {
+        await saveUserProfile(user.uid, nextProfile)
+      } catch (firestoreErr) {
+        const msg =
+          firestoreErr instanceof Error
+            ? firestoreErr.message
+            : 'Failed to save profile to Firestore.'
+        throw new Error(`[firestore-write] ${msg}`, { cause: firestoreErr })
+      }
       setProfile(nextProfile)
     } catch (error) {
-      setAvatarError(
-        error instanceof Error ? error.message : 'Failed to upload image.',
-      )
+      if (error instanceof UploadStepError) {
+        setAvatarError(`[${error.step}] ${error.message}`)
+      } else {
+        setAvatarError(
+          error instanceof Error ? error.message : 'Failed to upload image.',
+        )
+      }
     } finally {
       setUploadingAvatar(false)
       event.target.value = ''

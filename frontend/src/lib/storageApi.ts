@@ -24,6 +24,16 @@ export class UploadConflictError extends Error {
   }
 }
 
+export class UploadStepError extends Error {
+  step: 'presign' | 'b2-put'
+
+  constructor(step: 'presign' | 'b2-put', message: string) {
+    super(message)
+    this.name = 'UploadStepError'
+    this.step = step
+  }
+}
+
 export function validateUploadFile(file: File): string | null {
   if (!ALLOWED_UPLOAD_MIME_TYPES.includes(file.type as (typeof ALLOWED_UPLOAD_MIME_TYPES)[number])) {
     return 'Unsupported file type. Please upload a JPEG, PNG, WebP image, or a PDF.'
@@ -80,18 +90,26 @@ export async function uploadFileToB2(
     headers.Authorization = `Bearer ${idToken}`
   }
 
-  const signResponse = await fetch(apiUrl('/api/upload-url'), {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      fileName: file.name,
-      contentType: file.type,
-      size: file.size,
-      ...(options?.competitionId !== undefined
-        ? { competitionId: String(options.competitionId) }
-        : {}),
-    }),
-  })
+  let signResponse: Response
+  try {
+    signResponse = await fetch(apiUrl('/api/upload-url'), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        fileName: file.name,
+        contentType: file.type,
+        size: file.size,
+        ...(options?.competitionId !== undefined
+          ? { competitionId: String(options.competitionId) }
+          : {}),
+      }),
+    })
+  } catch (err) {
+    throw new UploadStepError(
+      'presign',
+      err instanceof Error ? err.message : 'Network error requesting upload URL.',
+    )
+  }
 
   const signPayload = (await signResponse.json().catch(() => ({}))) as {
     uploadUrl?: string
@@ -106,19 +124,33 @@ export async function uploadFileToB2(
   }
 
   if (!signResponse.ok || !signPayload.uploadUrl || !signPayload.key) {
-    throw new Error(signPayload.error || 'Failed to get presigned upload URL.')
+    throw new UploadStepError(
+      'presign',
+      signPayload.error || `Failed to get presigned upload URL (${signResponse.status}).`,
+    )
   }
 
-  const putResponse = await fetch(signPayload.uploadUrl, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': file.type,
-    },
-    body: file,
-  })
+  let putResponse: Response
+  try {
+    putResponse = await fetch(signPayload.uploadUrl, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': file.type,
+      },
+      body: file,
+    })
+  } catch (err) {
+    throw new UploadStepError(
+      'b2-put',
+      err instanceof Error ? err.message : 'Network error uploading file to storage.',
+    )
+  }
 
   if (!putResponse.ok) {
-    throw new Error(`Upload to storage failed with status ${putResponse.status}.`)
+    throw new UploadStepError(
+      'b2-put',
+      `Upload to storage failed with status ${putResponse.status}.`,
+    )
   }
 
   return { key: signPayload.key }
