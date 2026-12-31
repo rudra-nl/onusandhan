@@ -4,7 +4,13 @@ import Logo from "../../assets/logo.png"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import type { User } from "firebase/auth"
 import type { SetThemeMode, ThemeMode } from "../App"
-import { isFirebaseConfigured, isOwnerUser, signInWithGoogle, subscribeToAuth } from "../lib/firebase"
+import {
+  getUserRole,
+  isFirebaseConfigured,
+  signInWithGoogle,
+  subscribeToAuth,
+  type UserRole,
+} from "../lib/firebase"
 
 interface NavbarProps {
   theme: ThemeMode
@@ -16,11 +22,19 @@ function Navbar({ theme, setTheme }: NavbarProps) {
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const [user, setUser] = useState<User | null>(null)
+  const [userRole, setUserRole] = useState<UserRole>("user")
   const [signingIn, setSigningIn] = useState(false)
-  const showModeratorLink = isOwnerUser(user)
+  const showModeratorLink = userRole === "owner"
 
   useEffect(() => {
-    return subscribeToAuth(setUser)
+    return subscribeToAuth((currentUser) => {
+      setUser(currentUser)
+      if (!currentUser) {
+        setUserRole("user")
+        return
+      }
+      void getUserRole(currentUser).then(setUserRole)
+    })
   }, [])
 
   const handleJoinOrAccountClick = async () => {

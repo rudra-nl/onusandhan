@@ -3,15 +3,17 @@ import type { User } from 'firebase/auth'
 import { Link } from 'react-router-dom'
 import './moderator.css'
 import {
-  isOwnerUser,
+  getUserRole,
   listAdminRoles,
   setUserAdminRole,
   subscribeToAuth,
   type RoleRecord,
+  type UserRole,
 } from '../../lib/firebase'
 
 function Moderator() {
   const [user, setUser] = useState<User | null>(null)
+  const [userRole, setUserRole] = useState<UserRole>('user')
   const [authReady, setAuthReady] = useState(false)
   const [roles, setRoles] = useState<RoleRecord[]>([])
   const [targetUid, setTargetUid] = useState('')
@@ -21,7 +23,7 @@ function Moderator() {
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
 
-  const owner = isOwnerUser(user)
+  const owner = userRole === 'owner'
 
   const refreshRoles = async () => {
     try {
@@ -35,10 +37,22 @@ function Moderator() {
   useEffect(() => {
     return subscribeToAuth((currentUser) => {
       setUser(currentUser)
-      setAuthReady(true)
-      if (isOwnerUser(currentUser)) {
-        void refreshRoles()
+      if (!currentUser) {
+        setUserRole('user')
+        setAuthReady(true)
+        return
       }
+      setAuthReady(false)
+      void getUserRole(currentUser)
+        .then((role) => {
+          setUserRole(role)
+          if (role === 'owner') {
+            void refreshRoles()
+          }
+        })
+        .finally(() => {
+          setAuthReady(true)
+        })
     })
   }, [])
 
