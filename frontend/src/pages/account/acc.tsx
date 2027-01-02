@@ -31,21 +31,18 @@ interface ParticipatedChallenge {
   fileName: string
 }
 
-const defaultProfile: UserProfileData = {
-  displayName: 'PARVAZ MUSHARRAF HUSSAIN',
-  bio: 'Passionate photographer, artist, and storyteller celebrating Bengali culture.',
-  college: 'TECHNO MAIN SALT LAKE',
-  stream: 'COMPUTER SCIENCE ENGINEERING',
-  email: 'parvazmusharraf@gmail.com',
+const emptyProfile: UserProfileData = {
+  displayName: '',
+  bio: '',
+  college: '',
+  stream: '',
+  email: '',
 }
-
-const DEFAULT_BANNER_URL =
-  'https://media.istockphoto.com/id/1443211783/photo/3d-render-white-stripe-wave-background.jpg?s=612x612&w=0&k=20&c=2wH6y82_Bpvs-BZOnXbzqBvsZwxniGxz0WPcs4G9FwM='
 
 function Account() {
   const navigate = useNavigate()
   const { user, role: userRole } = useAuthRole()
-  const [profile, setProfile] = useState<UserProfileData>(defaultProfile)
+  const [profile, setProfile] = useState<UserProfileData>(emptyProfile)
   const [certificates, setCertificates] = useState<Certificate[]>([])
   const [challenges, setChallenges] = useState<ParticipatedChallenge[]>([])
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
@@ -59,9 +56,9 @@ function Account() {
     }
 
     const fallbackProfile: UserProfileData = {
-      ...defaultProfile,
-      displayName: user.displayName || defaultProfile.displayName,
-      email: user.email || defaultProfile.email,
+      ...emptyProfile,
+      displayName: user.displayName || '',
+      email: user.email || '',
     }
 
     getUserProfile(user.uid)
@@ -109,7 +106,7 @@ function Account() {
       })
   }, [user])
 
-  const activeProfile = user ? profile : defaultProfile
+  const activeProfile = user ? profile : emptyProfile
   const activeCertificates = user ? certificates : []
   const activeChallenges = user ? challenges : []
   const visibleCertificates = activeCertificates.slice(0, 4)
@@ -167,7 +164,7 @@ function Account() {
     setSigningOut(true)
     try {
       await signOutUser()
-      setProfile(defaultProfile)
+      setProfile(emptyProfile)
       setCertificates([])
       setChallenges([])
       navigate('/', { replace: true })
@@ -181,14 +178,12 @@ function Account() {
       <div className='header-wrap'>
         <div className='header'>
           <div className='header-photo'>
-            {activeProfile.headerFileKey ? (
+            {activeProfile.headerFileKey && (
               <SignedFileViewer
                 fileKey={activeProfile.headerFileKey}
                 contentType={activeProfile.headerContentType}
                 fileName='Cover banner'
               />
-            ) : (
-              <img src={DEFAULT_BANNER_URL} alt='' />
             )}
             {user && (
               <label className='acc-banner-upload-btn'>
@@ -210,10 +205,37 @@ function Account() {
               <SignedFileViewer
                 fileKey={activeProfile.avatarFileKey}
                 contentType={activeProfile.avatarContentType}
-                fileName={activeProfile.displayName}
+                fileName={activeProfile.displayName || 'Profile picture'}
               />
+            ) : user?.photoURL ? (
+              <img src={user.photoURL} alt={activeProfile.displayName || 'Profile picture'} />
             ) : (
-              <img src={user?.photoURL || DEFAULT_BANNER_URL} alt={activeProfile.displayName} />
+              <div
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: 'var(--bg-surface)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <svg
+                  width='34'
+                  height='34'
+                  viewBox='0 0 24 24'
+                  fill='none'
+                  stroke='currentColor'
+                  strokeWidth='1.75'
+                  strokeLinecap='round'
+                  strokeLinejoin='round'
+                  aria-hidden='true'
+                >
+                  <path d='M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2' />
+                  <circle cx='12' cy='7' r='4' />
+                </svg>
+              </div>
             )}
           </div>
           {user && (
@@ -245,8 +267,8 @@ function Account() {
       </div>
 
       <div className='about'>
-        <h1>{activeProfile.displayName}</h1>
-        <h3>{activeProfile.bio}</h3>
+        <h1>{activeProfile.displayName || user?.email || 'Account'}</h1>
+        {activeProfile.bio && <h3>{activeProfile.bio}</h3>}
         {avatarError && (
           <p role='alert' style={{ color: '#dc2626', fontSize: '0.85rem' }}>
             {avatarError}
@@ -266,19 +288,19 @@ function Account() {
             <tbody>
               <tr>
                 <td>NAME</td>
-                <td>{activeProfile.displayName}</td>
+                <td>{activeProfile.displayName || '—'}</td>
               </tr>
               <tr>
                 <td>COLLEGE</td>
-                <td>{activeProfile.college}</td>
+                <td>{activeProfile.college || '—'}</td>
               </tr>
               <tr>
                 <td>STREAM</td>
-                <td>{activeProfile.stream}</td>
+                <td>{activeProfile.stream || '—'}</td>
               </tr>
               <tr>
                 <td>E-MAIL</td>
-                <td>{activeProfile.email}</td>
+                <td>{activeProfile.email || user?.email || '—'}</td>
               </tr>
               {(userRole === 'admin' || userRole === 'owner') && (
                 <tr>
