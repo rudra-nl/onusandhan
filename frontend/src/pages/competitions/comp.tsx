@@ -2,6 +2,7 @@ import { useEffect, useState, type ChangeEvent, type CSSProperties, type SubmitE
 import { Link } from 'react-router-dom'
 import * as XLSX from 'xlsx'
 import './comp.css'
+import { LoadingSpinner } from '../../components/LoadingSpinner'
 import { SignedFileViewer } from '../../components/SignedFileViewer'
 import { useAuthRole } from '../../hooks/useAuthRole'
 import {
@@ -112,6 +113,7 @@ function Competitions() {
   const [submittedCompetitionIds, setSubmittedCompetitionIds] = useState<Set<string>>(new Set())
   const [contestCounts, setContestCounts] = useState<Record<string, number>>({})
   const [competitions, setCompetitions] = useState<Competition[]>([])
+  const [competitionsLoading, setCompetitionsLoading] = useState(true)
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
 
@@ -166,24 +168,28 @@ function Competitions() {
     void getContestSubmissionCounts().then((counts) => {
       if (active) setContestCounts(counts)
     })
-    void getCompetitionsFromFirestore().then((records) => {
-      if (!active) return
-      setCompetitions(
-        records.map((rec) => ({
-          id: rec.id,
-          title: rec.title,
-          theme: rec.theme,
-          category: rec.category,
-          status: 'Live',
-          startDate: rec.startDate,
-          endDate: rec.endDate,
-          startTimestampMs: rec.startTimestampMs,
-          endTimestampMs: rec.endTimestampMs,
-          imageFileKey: rec.imageFileKey,
-          imageContentType: rec.imageContentType,
-        })),
-      )
-    })
+    void getCompetitionsFromFirestore()
+      .then((records) => {
+        if (!active) return
+        setCompetitions(
+          records.map((rec) => ({
+            id: rec.id,
+            title: rec.title,
+            theme: rec.theme,
+            category: rec.category,
+            status: 'Live',
+            startDate: rec.startDate,
+            endDate: rec.endDate,
+            startTimestampMs: rec.startTimestampMs,
+            endTimestampMs: rec.endTimestampMs,
+            imageFileKey: rec.imageFileKey,
+            imageContentType: rec.imageContentType,
+          })),
+        )
+      })
+      .finally(() => {
+        if (active) setCompetitionsLoading(false)
+      })
     return () => {
       active = false
     }
@@ -772,7 +778,9 @@ function Competitions() {
           </div>
         </div>
 
-        {activeUpcomingAndLive.length === 0 ? (
+        {competitionsLoading ? (
+          <LoadingSpinner size='lg' label='Loading competitions...' />
+        ) : activeUpcomingAndLive.length === 0 ? (
           <p className='comp-upcoming-hint'>No upcoming or live competitions right now.</p>
         ) : (
           <div className='comp-carousel'>
@@ -913,7 +921,9 @@ function Competitions() {
         <div className='comp-section-header'>
           <h2 className='comp-section-heading'>PAST COMPETITIONS</h2>
         </div>
-        {pastCompetitionsList.length === 0 ? (
+        {competitionsLoading ? (
+          <LoadingSpinner size='lg' label='Loading past competitions...' />
+        ) : pastCompetitionsList.length === 0 ? (
           <p className='comp-upcoming-hint'>No past competitions yet.</p>
         ) : (
           <div className='comp-grid comp-grid-participated'>
@@ -1159,7 +1169,7 @@ function Competitions() {
             <hr className='comp-mod-divider' />
 
             <div className='comp-mod-body'>
-              {modLoading && <p>Loading submissions...</p>}
+              {modLoading && <LoadingSpinner size='md' label='Loading submissions...' />}
               {modError && <p className='comp-file-error' role='alert'>{modError}</p>}
               {!modLoading && !modError && modSubmissions.length === 0 && (
                 <p>No submissions found for this competition.</p>

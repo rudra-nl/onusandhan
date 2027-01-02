@@ -1,6 +1,7 @@
 import { useEffect, useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router-dom'
 import './moderator.css'
+import { LoadingSpinner } from '../../components/LoadingSpinner'
 import { useAuthRole } from '../../hooks/useAuthRole'
 import {
   listAdminRoles,
@@ -12,6 +13,7 @@ import {
 function Moderator() {
   const { user, isOwner: owner, loading, error: roleError } = useAuthRole()
   const [roles, setRoles] = useState<RoleRecord[]>([])
+  const [rolesLoading, setRolesLoading] = useState(true)
   const [targetUid, setTargetUid] = useState('')
   const [targetEmail, setTargetEmail] = useState('')
   const [targetRole, setTargetRole] = useState<'admin' | 'user' | 'owner'>('admin')
@@ -40,6 +42,9 @@ function Moderator() {
           setError(err instanceof Error ? err.message : 'Unable to load roles.')
         }
       })
+      .finally(() => {
+        if (active) setRolesLoading(false)
+      })
     return () => {
       active = false
     }
@@ -48,7 +53,7 @@ function Moderator() {
   if (loading) {
     return (
       <div className='mod-window'>
-        <p>Checking access...</p>
+        <LoadingSpinner size='lg' label='Checking access...' />
       </div>
     )
   }
@@ -191,7 +196,13 @@ function Moderator() {
           </tr>
         </thead>
         <tbody>
-          {visibleRoles.length === 0 ? (
+          {rolesLoading ? (
+            <tr>
+              <td colSpan={5}>
+                <LoadingSpinner size='sm' label='Loading roles...' />
+              </td>
+            </tr>
+          ) : visibleRoles.length === 0 ? (
             <tr>
               <td colSpan={5}>No admin/user role assignments found yet.</td>
             </tr>

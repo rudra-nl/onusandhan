@@ -8,6 +8,7 @@ import Highlights from "./pages/highlights/highlights"
 import Moderator from "./pages/moderator/moderator"
 import { Route, Routes, Navigate } from 'react-router-dom'
 import { AuthSplitCard } from './components/AuthSplitCard'
+import { LoadingSpinner } from './components/LoadingSpinner'
 import { useAuthRole } from './hooks/useAuthRole'
 import { completeGoogleRedirectSignIn, isFirebaseConfigured } from './lib/firebase'
 
@@ -22,7 +23,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
   if (loading) {
     return (
       <div className='auth-page-wrap'>
-        <p>Checking authentication...</p>
+        <LoadingSpinner size='lg' label='Checking authentication...' />
       </div>
     )
   }
@@ -46,7 +47,7 @@ function AuthRoute() {
   if (loading) {
     return (
       <div className='auth-page-wrap'>
-        <p>Checking authentication...</p>
+        <LoadingSpinner size='lg' label='Checking authentication...' />
       </div>
     )
   }

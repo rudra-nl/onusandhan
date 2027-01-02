@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getSignedFileUrl } from '../lib/storageApi'
+import { LoadingSpinner } from './LoadingSpinner'
+import './SignedFileViewer.css'
 
 interface SignedFileViewerProps {
   fileKey: string
@@ -21,6 +23,8 @@ export function SignedFileViewer({
   className,
 }: SignedFileViewerProps) {
   const [state, setState] = useState<SignedUrlState | null>(null)
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null)
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
@@ -53,7 +57,11 @@ export function SignedFileViewer({
   }
 
   if (!activeState?.url) {
-    return <p className={className}>Loading secure preview...</p>
+    return (
+      <div className='signed-viewer-box'>
+        <LoadingSpinner size='sm' />
+      </div>
+    )
   }
 
   const isPdf =
@@ -76,11 +84,31 @@ export function SignedFileViewer({
     )
   }
 
+  const isImgLoaded = loadedUrl === activeState.url
+  const isImgFailed = failedUrl === activeState.url
+
+  if (isImgFailed) {
+    return <p className={className}>Unable to load image preview.</p>
+  }
+
   return (
-    <img
-      src={activeState.url}
-      alt={fileName || 'Uploaded submission'}
-      className={className}
-    />
+    <div className='signed-viewer-box'>
+      {!isImgLoaded && (
+        <div className='signed-viewer-overlay'>
+          <LoadingSpinner size='sm' />
+        </div>
+      )}
+      <img
+        src={activeState.url}
+        alt={fileName || 'Uploaded submission'}
+        className={
+          className
+            ? `signed-viewer-img ${isImgLoaded ? 'loaded' : ''} ${className}`
+            : `signed-viewer-img ${isImgLoaded ? 'loaded' : ''}`
+        }
+        onLoad={() => setLoadedUrl(activeState.url)}
+        onError={() => setFailedUrl(activeState.url)}
+      />
+    </div>
   )
 }

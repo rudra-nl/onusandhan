@@ -1,6 +1,7 @@
 import { useEffect, useState, type ChangeEvent, type SubmitEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import './acc.css'
+import { LoadingSpinner } from '../../components/LoadingSpinner'
 import { SignedFileViewer } from '../../components/SignedFileViewer'
 import { useAuthRole } from '../../hooks/useAuthRole'
 import {
@@ -47,6 +48,8 @@ function Account() {
   const [profile, setProfile] = useState<UserProfileData>(emptyProfile)
   const [certificates, setCertificates] = useState<Certificate[]>([])
   const [challenges, setChallenges] = useState<ParticipatedChallenge[]>([])
+  const [certificatesLoading, setCertificatesLoading] = useState(true)
+  const [challengesLoading, setChallengesLoading] = useState(true)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [avatarError, setAvatarError] = useState<string | null>(null)
@@ -79,8 +82,10 @@ function Account() {
         setProfile(fallbackProfile)
       })
 
+    let active = true
     getUserCertificates(user.uid)
       .then((records) => {
+        if (!active) return
         setCertificates(
           records.map((rec) => ({
             id: rec.id,
@@ -91,11 +96,15 @@ function Account() {
         )
       })
       .catch(() => {
-        setCertificates([])
+        if (active) setCertificates([])
+      })
+      .finally(() => {
+        if (active) setCertificatesLoading(false)
       })
 
     Promise.all([getUserSubmissions(user.uid), getCompetitionsFromFirestore()])
       .then(([submissions, comps]) => {
+        if (!active) return
         const categoryById = new Map<string, string>(
           comps.map((c) => [String(c.id), c.category]),
         )
@@ -112,8 +121,14 @@ function Account() {
         )
       })
       .catch(() => {
-        setChallenges([])
+        if (active) setChallenges([])
       })
+      .finally(() => {
+        if (active) setChallengesLoading(false)
+      })
+    return () => {
+      active = false
+    }
   }, [user])
 
   const activeProfile = user ? profile : emptyProfile
@@ -472,7 +487,9 @@ function Account() {
 
         <div className='certificates'>
           <h4 className='section-heading my_certificates'>MY CERTIFICATES</h4>
-          {visibleCertificates.length === 0 ? (
+          {user && certificatesLoading ? (
+            <LoadingSpinner size='md' label='Loading certificates...' />
+          ) : visibleCertificates.length === 0 ? (
             <div className='acc-empty-state'>NO CERTIFICATE ISSUED</div>
           ) : (
             <div className='pics' data-count={visibleCertificates.length}>
@@ -492,7 +509,9 @@ function Account() {
 
       <div className='posts-section'>
         <h4 className='posts-heading'>CHALLENGES YOU PARTICIPATED</h4>
-        {activeChallenges.length === 0 ? (
+        {user && challengesLoading ? (
+          <LoadingSpinner size='md' label='Loading challenges...' />
+        ) : activeChallenges.length === 0 ? (
           <div className='acc-empty-state'>No challenges participated yet.</div>
         ) : (
           <div className='posts-grid'>
