@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent } from 'react'
+import { useEffect, useState, type ChangeEvent, type SubmitEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import './acc.css'
 import { SignedFileViewer } from '../../components/SignedFileViewer'
@@ -10,6 +10,7 @@ import {
   getUserSubmissions,
   saveUserProfile,
   signOutUser,
+  updatePersonalDetails,
   type UserProfileData,
 } from '../../lib/firebase'
 import { formatUploadError, uploadFileToB2, validateUploadFile } from '../../lib/storageApi'
@@ -49,6 +50,13 @@ function Account() {
   const [signingOut, setSigningOut] = useState(false)
   const [avatarError, setAvatarError] = useState<string | null>(null)
   const [avatarSuccess, setAvatarSuccess] = useState<string | null>(null)
+
+  const [isEditingDetails, setIsEditingDetails] = useState(false)
+  const [draftName, setDraftName] = useState('')
+  const [draftCollege, setDraftCollege] = useState('')
+  const [draftStream, setDraftStream] = useState('')
+  const [savingDetails, setSavingDetails] = useState(false)
+  const [detailsError, setDetailsError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!user) {
@@ -173,6 +181,46 @@ function Account() {
     }
   }
 
+  const startEditingDetails = () => {
+    setDraftName(activeProfile.displayName)
+    setDraftCollege(activeProfile.college)
+    setDraftStream(activeProfile.stream)
+    setDetailsError(null)
+    setIsEditingDetails(true)
+  }
+
+  const handleSaveDetails = async (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!user || savingDetails) return
+    setSavingDetails(true)
+    setDetailsError(null)
+    try {
+      const nextName = draftName.trim()
+      const nextCollege = draftCollege.trim()
+      const nextStream = draftStream.trim()
+      await updatePersonalDetails(user.uid, {
+        displayName: nextName,
+        college: nextCollege,
+        stream: nextStream,
+        email: activeProfile.email || user.email || '',
+      })
+      setProfile((prev) => ({
+        ...prev,
+        displayName: nextName,
+        college: nextCollege,
+        stream: nextStream,
+        email: prev.email || user.email || '',
+      }))
+      setIsEditingDetails(false)
+    } catch (error) {
+      setDetailsError(
+        error instanceof Error ? error.message : 'Failed to update personal details.',
+      )
+    } finally {
+      setSavingDetails(false)
+    }
+  }
+
   return (
     <div className='acc-window'>
       <div className='header-wrap'>
@@ -283,33 +331,121 @@ function Account() {
 
       <div className='info'>
         <div className='info-details'>
-          <h4 className='section-heading'>PERSONAL DETAILS</h4>
-          <table>
-            <tbody>
-              <tr>
-                <td>NAME</td>
-                <td>{activeProfile.displayName || '—'}</td>
-              </tr>
-              <tr>
-                <td>COLLEGE</td>
-                <td>{activeProfile.college || '—'}</td>
-              </tr>
-              <tr>
-                <td>STREAM</td>
-                <td>{activeProfile.stream || '—'}</td>
-              </tr>
-              <tr>
-                <td>E-MAIL</td>
-                <td>{activeProfile.email || user?.email || '—'}</td>
-              </tr>
-              {(userRole === 'admin' || userRole === 'owner') && (
-                <tr>
-                  <td>ROLE</td>
-                  <td>{userRole === 'owner' ? 'Owner (Admin)' : 'Admin'}</td>
-                </tr>
+          <div className='acc-details-header'>
+            <h4 className='section-heading'>PERSONAL DETAILS</h4>
+            {user && !isEditingDetails && (
+              <button
+                type='button'
+                className='acc-edit-btn'
+                onClick={startEditingDetails}
+              >
+                Edit
+              </button>
+            )}
+          </div>
+          {isEditingDetails ? (
+            <form className='acc-details-form' onSubmit={handleSaveDetails}>
+              <table>
+                <tbody>
+                  <tr>
+                    <td>NAME</td>
+                    <td>
+                      <input
+                        type='text'
+                        className='acc-details-input'
+                        value={draftName}
+                        onChange={(e) => setDraftName(e.target.value)}
+                        placeholder='Your full name'
+                        required
+                      />
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>COLLEGE</td>
+                    <td>
+                      <input
+                        type='text'
+                        className='acc-details-input'
+                        value={draftCollege}
+                        onChange={(e) => setDraftCollege(e.target.value)}
+                        placeholder='Your college'
+                      />
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>STREAM</td>
+                    <td>
+                      <input
+                        type='text'
+                        className='acc-details-input'
+                        value={draftStream}
+                        onChange={(e) => setDraftStream(e.target.value)}
+                        placeholder='Your stream / department'
+                      />
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>E-MAIL</td>
+                    <td>{activeProfile.email || user?.email || '—'}</td>
+                  </tr>
+                  {(userRole === 'admin' || userRole === 'owner') && (
+                    <tr>
+                      <td>ROLE</td>
+                      <td>{userRole === 'owner' ? 'Owner (Admin)' : 'Admin'}</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+              {detailsError && (
+                <p role='alert' style={{ color: '#dc2626', fontSize: '0.84rem', marginTop: '8px' }}>
+                  {detailsError}
+                </p>
               )}
-            </tbody>
-          </table>
+              <div className='acc-details-actions'>
+                <button
+                  type='button'
+                  className='acc-cancel-btn'
+                  disabled={savingDetails}
+                  onClick={() => {
+                    setIsEditingDetails(false)
+                    setDetailsError(null)
+                  }}
+                >
+                  Cancel
+                </button>
+                <button type='submit' className='acc-save-btn' disabled={savingDetails}>
+                  {savingDetails ? 'Saving...' : 'Save'}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <table>
+              <tbody>
+                <tr>
+                  <td>NAME</td>
+                  <td>{activeProfile.displayName || '—'}</td>
+                </tr>
+                <tr>
+                  <td>COLLEGE</td>
+                  <td>{activeProfile.college || '—'}</td>
+                </tr>
+                <tr>
+                  <td>STREAM</td>
+                  <td>{activeProfile.stream || '—'}</td>
+                </tr>
+                <tr>
+                  <td>E-MAIL</td>
+                  <td>{activeProfile.email || user?.email || '—'}</td>
+                </tr>
+                {(userRole === 'admin' || userRole === 'owner') && (
+                  <tr>
+                    <td>ROLE</td>
+                    <td>{userRole === 'owner' ? 'Owner (Admin)' : 'Admin'}</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          )}
         </div>
 
         <div className='certificates'>

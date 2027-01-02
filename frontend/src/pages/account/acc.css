@@ -156,6 +156,54 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+.acc-details-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.acc-edit-btn,
+.acc-cancel-btn,
+.acc-save-btn {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.acc-edit-btn,
+.acc-cancel-btn {
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.acc-save-btn {
+  background-color: var(--accent-pill);
+  color: var(--accent-pill-text);
+  border-color: transparent;
+}
+
+.acc-details-input {
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-card-subtle);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  box-sizing: border-box;
+}
+
+.acc-details-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
 .about{
     width: 92%;
     height: auto;

@@ -23,16 +23,9 @@ import {
   uploadFileToB2,
   validateUploadFileAsync,
 } from '../../lib/storageApi'
-import VintagePhotoImg from '../../../assets/Vintage_Camera_and_Bengali_Photographs-removebg-preview.png'
-import DrawingImg from '../../../assets/drawing-removebg-preview.png'
-import BuildingImg from '../../../assets/building.png'
-import PhotographyImg from '../../../assets/photography-removebg-preview.png'
-import OnusandhanImg from '../../../assets/onusandhan.png'
-import GeminiArtImg from '../../../assets/Gemini_Generated_Image_5juas5juas5juas5.png'
-import LiteratureImg from '../../../assets/literature-removebg-preview.png'
 
 interface Competition {
-  id: string | number
+  id: string
   title: string
   theme: string
   category: string
@@ -41,9 +34,8 @@ interface Competition {
   endDate: string
   startTimestampMs?: number
   endTimestampMs?: number
-  image: string
-  imageFileKey?: string
-  imageContentType?: string
+  imageFileKey: string
+  imageContentType: string
 }
 
 function parseDateMs(dateStr: string, endOfDay: boolean): number {
@@ -78,112 +70,6 @@ function getComputedCompetitionStatus(
   }
   return startMs <= now && (endMs === 0 || now <= endMs) ? 'Live' : 'Upcoming'
 }
-
-const upcomingAndLiveCompetitions: Competition[] = [
-  {
-    id: 1,
-    title: 'বাংলার উৎসব',
-    theme: 'বাংলার উৎসব',
-    category: 'Photography',
-    status: 'Live',
-    startDate: '01 Dec 2026',
-    endDate: '20 Dec 2026',
-    image: VintagePhotoImg,
-  },
-  {
-    id: 2,
-    title: 'Canvas of Winter',
-    theme: 'Winter Landscapes & Folk Art',
-    category: 'Drawing',
-    status: 'Live',
-    startDate: '03 Dec 2026',
-    endDate: '25 Dec 2026',
-    image: DrawingImg,
-  },
-  {
-    id: 3,
-    title: 'Frames of Heritage',
-    theme: 'Historic Architecture of Bengal',
-    category: 'Photography',
-    status: 'Upcoming',
-    startDate: '10 Dec 2026',
-    endDate: '31 Dec 2026',
-    image: BuildingImg,
-  },
-  {
-    id: 4,
-    title: 'Monochrome Stories',
-    theme: 'Street Life in Black & White',
-    category: 'Photography',
-    status: 'Upcoming',
-    startDate: '05 Jan 2027',
-    endDate: '25 Jan 2027',
-    image: PhotographyImg,
-  },
-  {
-    id: 5,
-    title: 'Ink & Imagination',
-    theme: 'Bengali Literary Characters',
-    category: 'Drawing',
-    status: 'Upcoming',
-    startDate: '12 Jan 2027',
-    endDate: '02 Feb 2027',
-    image: LiteratureImg,
-  },
-  {
-    id: 6,
-    title: 'Colors of Kolkata',
-    theme: 'City Streets & Tramways',
-    category: 'Photography',
-    status: 'Upcoming',
-    startDate: '01 Feb 2027',
-    endDate: '20 Feb 2027',
-    image: OnusandhanImg,
-  },
-]
-
-const participatedCompetitions: Competition[] = [
-  {
-    id: 101,
-    title: 'Autumn Reflections',
-    theme: 'Sharadotsav & Riverbanks',
-    category: 'Photography',
-    status: 'Past',
-    startDate: '01 Oct 2026',
-    endDate: '20 Oct 2026',
-    image: OnusandhanImg,
-  },
-  {
-    id: 102,
-    title: 'Strokes of Tradition',
-    theme: 'Alpana & Rural Motifs',
-    category: 'Drawing',
-    status: 'Past',
-    startDate: '10 Sep 2026',
-    endDate: '30 Sep 2026',
-    image: GeminiArtImg,
-  },
-  {
-    id: 103,
-    title: 'Words & Sketches',
-    theme: 'Poems Illustrated',
-    category: 'Drawing',
-    status: 'Past',
-    startDate: '01 Aug 2026',
-    endDate: '20 Aug 2026',
-    image: LiteratureImg,
-  },
-  {
-    id: 104,
-    title: 'Monsoon Frames',
-    theme: 'Rainy Bengal Evenings',
-    category: 'Photography',
-    status: 'Past',
-    startDate: '05 Jul 2026',
-    endDate: '25 Jul 2026',
-    image: BuildingImg,
-  },
-]
 
 function useVisibleLiveCards(): number {
   const [count, setCount] = useState(() => {
@@ -220,9 +106,8 @@ function Competitions() {
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [submittedCompetitionIds, setSubmittedCompetitionIds] = useState<Set<string>>(new Set())
   const [contestCounts, setContestCounts] = useState<Record<string, number>>({})
-  const [dynamicCompetitions, setDynamicCompetitions] = useState<Competition[]>([])
-  const [hiddenStaticIds, setHiddenStaticIds] = useState<Set<string>>(() => new Set())
-  const [deletingEventId, setDeletingEventId] = useState<string | number | null>(null)
+  const [competitions, setCompetitions] = useState<Competition[]>([])
+  const [deletingEventId, setDeletingEventId] = useState<string | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   const [showCreateModal, setShowCreateModal] = useState(false)
@@ -249,10 +134,33 @@ function Competitions() {
   const [modError, setModError] = useState<string | null>(null)
   const visibleLiveCards = useVisibleLiveCards()
 
+  const loadCompetitions = async () => {
+    const records = await getCompetitionsFromFirestore()
+    setCompetitions(
+      records.map((rec) => ({
+        id: rec.id,
+        title: rec.title,
+        theme: rec.theme,
+        category: rec.category,
+        status: 'Live',
+        startDate: rec.startDate,
+        endDate: rec.endDate,
+        startTimestampMs: rec.startTimestampMs,
+        endTimestampMs: rec.endTimestampMs,
+        imageFileKey: rec.imageFileKey,
+        imageContentType: rec.imageContentType,
+      })),
+    )
+  }
+
   useEffect(() => {
-    void getContestSubmissionCounts().then(setContestCounts)
+    let active = true
+    void getContestSubmissionCounts().then((counts) => {
+      if (active) setContestCounts(counts)
+    })
     void getCompetitionsFromFirestore().then((records) => {
-      setDynamicCompetitions(
+      if (!active) return
+      setCompetitions(
         records.map((rec) => ({
           id: rec.id,
           title: rec.title,
@@ -263,12 +171,14 @@ function Competitions() {
           endDate: rec.endDate,
           startTimestampMs: rec.startTimestampMs,
           endTimestampMs: rec.endTimestampMs,
-          image: '',
           imageFileKey: rec.imageFileKey,
           imageContentType: rec.imageContentType,
         })),
       )
     })
+    return () => {
+      active = false
+    }
   }, [])
 
   useEffect(() => {
@@ -299,16 +209,10 @@ function Competitions() {
       })
   }, [user])
 
-  const allCompetitions = [
-    ...dynamicCompetitions,
-    ...upcomingAndLiveCompetitions,
-    ...participatedCompetitions,
-  ].filter((comp) => !hiddenStaticIds.has(String(comp.id)))
-
   const activeUpcomingAndLive: Competition[] = []
   const pastCompetitionsList: Competition[] = []
 
-  for (const comp of allCompetitions) {
+  for (const comp of competitions) {
     const computedStatus = getComputedCompetitionStatus(comp, nowMs)
     if (computedStatus === 'Past') {
       pastCompetitionsList.push({ ...comp, status: 'Past' })
@@ -476,7 +380,7 @@ function Competitions() {
         throw new Error(`[firestore-write] ${msg}`, { cause: firestoreErr })
       }
 
-      setDynamicCompetitions((prev) => [
+      setCompetitions((prev) => [
         {
           id: created.id,
           title: created.title,
@@ -487,7 +391,6 @@ function Competitions() {
           endDate: created.endDate,
           startTimestampMs: created.startTimestampMs,
           endTimestampMs: created.endTimestampMs,
-          image: '',
           imageFileKey: created.imageFileKey,
           imageContentType: created.imageContentType,
         },
@@ -544,7 +447,7 @@ function Competitions() {
         endTimestampMs: newEndMs,
       })
 
-      setDynamicCompetitions((prev) =>
+      setCompetitions((prev) =>
         prev.map((item) =>
           item.id === editingDeadlineComp.id
             ? { ...item, endDate: formattedEndDate, endTimestampMs: newEndMs }
@@ -571,17 +474,13 @@ function Competitions() {
 
     setDeletingEventId(comp.id)
     try {
-      if (typeof comp.id === 'string') {
-        await deleteCompetitionEvent(comp.id)
-        setDynamicCompetitions((prev) => prev.filter((item) => item.id !== comp.id))
-        setSubmittedCompetitionIds((prev) => {
-          const next = new Set(prev)
-          next.delete(comp.id as string)
-          return next
-        })
-      } else {
-        setHiddenStaticIds((prev) => new Set(prev).add(String(comp.id)))
-      }
+      await deleteCompetitionEvent(comp.id)
+      await Promise.all([loadCompetitions(), getContestSubmissionCounts().then(setContestCounts)])
+      setSubmittedCompetitionIds((prev) => {
+        const next = new Set(prev)
+        next.delete(comp.id)
+        return next
+      })
       setToast({ type: 'success', message: `Deleted "${comp.title}".` })
     } catch (error) {
       setToast({
@@ -778,7 +677,10 @@ function Competitions() {
           </div>
         </div>
 
-        <div className='comp-carousel'>
+        {activeUpcomingAndLive.length === 0 ? (
+          <p className='comp-upcoming-hint'>No upcoming or live competitions right now.</p>
+        ) : (
+          <div className='comp-carousel'>
           <button
             type='button'
             className='comp-nav-btn'
@@ -834,15 +736,11 @@ function Competitions() {
                           {deletingEventId === comp.id ? '…' : '-'}
                         </button>
                       )}
-                      {comp.imageFileKey ? (
-                        <SignedFileViewer
-                          fileKey={comp.imageFileKey}
-                          contentType={comp.imageContentType}
-                          fileName={comp.title}
-                        />
-                      ) : (
-                        <img src={comp.image} alt={comp.title} />
-                      )}
+                      <SignedFileViewer
+                        fileKey={comp.imageFileKey}
+                        contentType={comp.imageContentType}
+                        fileName={comp.title}
+                      />
                       <span className={`comp-badge comp-badge-${comp.status.toLowerCase()}`}>
                         {comp.status}
                       </span>
@@ -913,25 +811,25 @@ function Competitions() {
             &gt;
           </button>
         </div>
+        )}
       </section>
 
       <section className='comp-section'>
         <div className='comp-section-header'>
           <h2 className='comp-section-heading'>PAST COMPETITIONS</h2>
         </div>
-        <div className='comp-grid comp-grid-participated'>
-          {pastCompetitionsList.map((comp) => (
+        {pastCompetitionsList.length === 0 ? (
+          <p className='comp-upcoming-hint'>No past competitions yet.</p>
+        ) : (
+          <div className='comp-grid comp-grid-participated'>
+            {pastCompetitionsList.map((comp) => (
             <div className='comp-card' key={comp.id}>
               <div className='comp-card-image'>
-                {comp.imageFileKey ? (
-                  <SignedFileViewer
-                    fileKey={comp.imageFileKey}
-                    contentType={comp.imageContentType}
-                    fileName={comp.title}
-                  />
-                ) : (
-                  <img src={comp.image} alt={comp.title} />
-                )}
+                <SignedFileViewer
+                  fileKey={comp.imageFileKey}
+                  contentType={comp.imageContentType}
+                  fileName={comp.title}
+                />
                 <span className='comp-badge comp-badge-participated'>Past</span>
               </div>
               <div className='comp-card-body'>
@@ -985,7 +883,8 @@ function Competitions() {
               </div>
             </div>
           ))}
-        </div>
+          </div>
+        )}
       </section>
 
       {selectedCompetition &&

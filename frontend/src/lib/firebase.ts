@@ -249,7 +249,46 @@ export async function getUserProfile(uid: string): Promise<UserProfileData | nul
   if (!db) return null
   const snap = await getDoc(doc(db, 'users', uid))
   if (!snap.exists()) return null
-  return snap.data() as UserProfileData
+  const data = snap.data()
+  return {
+    displayName: String(data.displayName ?? data.name ?? ''),
+    bio: String(data.bio ?? ''),
+    college: String(data.college ?? ''),
+    stream: String(data.stream ?? ''),
+    email: String(data.email ?? ''),
+    avatarFileKey: data.avatarFileKey ? String(data.avatarFileKey) : undefined,
+    avatarContentType: data.avatarContentType ? String(data.avatarContentType) : undefined,
+    headerFileKey: data.headerFileKey ? String(data.headerFileKey) : undefined,
+    headerContentType: data.headerContentType ? String(data.headerContentType) : undefined,
+  }
+}
+
+export async function updatePersonalDetails(
+  uid: string,
+  input: { displayName: string; college: string; stream: string; email?: string },
+): Promise<void> {
+  const db = getFirebaseDb()
+  if (!db) {
+    throw new Error('Firebase is not configured.')
+  }
+  const trimmedName = input.displayName.trim()
+  const payload: Record<string, unknown> = {
+    displayName: trimmedName,
+    college: input.college.trim(),
+    stream: input.stream.trim(),
+    userId: uid,
+    updatedAt: serverTimestamp(),
+  }
+  if (input.email) {
+    payload.email = input.email.trim()
+  }
+
+  await setDoc(doc(db, 'users', uid), payload, { merge: true })
+
+  const auth = getFirebaseAuth()
+  if (auth?.currentUser && trimmedName && auth.currentUser.displayName !== trimmedName) {
+    await updateProfile(auth.currentUser, { displayName: trimmedName })
+  }
 }
 
 export async function saveUserProfile(uid: string, profile: UserProfileData): Promise<void> {
