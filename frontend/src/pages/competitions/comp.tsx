@@ -1126,15 +1126,31 @@ function Competitions() {
             <div className='comp-modal-header'>
               <div className='comp-modal-title-group'>
                 <h2 id='comp-mod-modal-title'>Moderate: {moderatingComp.title}</h2>
-                {modSubmissions[modIndex] && (
-                  <p className='comp-mod-meta'>
-                    <strong>SL No. {modIndex + 1}</strong> of {modSubmissions.length} &middot;{' '}
-                    <strong>Name:</strong> {modSubmissions[modIndex].name} &middot;{' '}
-                    <span className={`comp-mod-status comp-mod-status-${modSubmissions[modIndex].status}`}>
-                      {modSubmissions[modIndex].status.toUpperCase()}
-                    </span>
-                  </p>
-                )}
+                {modSubmissions[modIndex] && (() => {
+                  const sub = modSubmissions[modIndex]
+                  const participantLabel =
+                    sub.participantName ||
+                    sub.name ||
+                    sub.accountDisplayName ||
+                    sub.email ||
+                    sub.accountEmail ||
+                    'Unknown Participant'
+                  const participantEmail = sub.email || sub.accountEmail
+
+                  return (
+                    <p className='comp-mod-meta'>
+                      <strong>SL No. {modIndex + 1}</strong> of {modSubmissions.length} &middot;{' '}
+                      <strong>Participant:</strong> {participantLabel}
+                      {participantEmail && (
+                        <span style={{ opacity: 0.78 }}> ({participantEmail})</span>
+                      )}{' '}
+                      &middot;{' '}
+                      <span className={`comp-mod-status comp-mod-status-${sub.status}`}>
+                        {sub.status.toUpperCase()}
+                      </span>
+                    </p>
+                  )
+                })()}
               </div>
               <button
                 type='button'

@@ -556,6 +556,10 @@ export type SubmissionModerationStatus = 'pending' | 'approved' | 'rejected'
 export interface CompetitionSubmissionRecord extends CompetitionSubmissionMetadata {
   id: string
   userId: string | null
+  participantName?: string
+  email?: string
+  accountDisplayName?: string
+  accountEmail?: string
   status: SubmissionModerationStatus
   reviewedBy?: string
   createdAtLabel: string
@@ -593,11 +597,15 @@ export async function saveCompetitionSubmissionMetadata(
   const competitionId = String(metadata.competitionId).trim()
   const docId = getSubmissionDocId(userId, competitionId)
 
+  const userEmail = auth?.currentUser?.email?.trim() ?? ''
   await setDoc(doc(db, 'submissions', docId), {
     userId,
     competitionId,
     competitionTitle: metadata.competitionTitle.trim(),
     name: metadata.name.trim(),
+    email: userEmail,
+    accountDisplayName: auth?.currentUser?.displayName?.trim() ?? '',
+    accountEmail: userEmail,
     phone: metadata.phone.trim(),
     fileKey: metadata.fileKey,
     fileName: metadata.fileName,
@@ -649,14 +657,27 @@ export async function getCompetitionSubmissionsForModeration(
     orderBy('createdAt', 'asc'),
   )
   const snap = await getDocs(q)
-  return snap.docs.map((docSnap) => {
+  const records = snap.docs.map((docSnap) => {
     const data = docSnap.data()
+    const formName = String(data.participantName || data.name || '').trim()
+    const accountDisplayName = data.accountDisplayName
+      ? String(data.accountDisplayName).trim()
+      : undefined
+    const rawEmail = String(data.email || data.accountEmail || '').trim()
+    const accountEmail = rawEmail || undefined
+    const participantName =
+      formName || accountDisplayName || accountEmail || 'Unknown Participant'
+
     return {
       id: docSnap.id,
       userId: String(data.userId ?? ''),
       competitionId: String(data.competitionId ?? ''),
       competitionTitle: String(data.competitionTitle ?? ''),
-      name: String(data.name ?? ''),
+      name: participantName,
+      participantName,
+      email: accountEmail,
+      accountDisplayName,
+      accountEmail,
       phone: String(data.phone ?? ''),
       fileKey: String(data.fileKey ?? ''),
       fileName: String(data.fileName ?? ''),
@@ -667,6 +688,54 @@ export async function getCompetitionSubmissionsForModeration(
       createdAtLabel: formatTimestamp(data.createdAt),
     }
   })
+
+  const missingEmailUids = Array.from(
+    new Set(
+      records
+        .filter((rec) => !rec.email && rec.userId)
+        .map((rec) => rec.userId as string),
+    ),
+  )
+
+  if (missingEmailUids.length > 0) {
+    const profileMap = new Map<string, { email?: string; displayName?: string }>()
+    await Promise.all(
+      missingEmailUids.map(async (uid) => {
+        try {
+          const userSnap = await getDoc(doc(db, 'users', uid))
+          if (userSnap.exists()) {
+            const uData = userSnap.data()
+            profileMap.set(uid, {
+              email: uData.email ? String(uData.email).trim() : undefined,
+              displayName: uData.displayName ? String(uData.displayName).trim() : undefined,
+            })
+          }
+        } catch {
+          // ignore if profile doc is missing or unreadable
+        }
+      }),
+    )
+
+    return records.map((rec) => {
+      if (rec.email || !rec.userId) return rec
+      const profileInfo = profileMap.get(rec.userId)
+      if (!profileInfo) return rec
+      const resolvedEmail = profileInfo.email || rec.email
+      const resolvedName =
+        rec.participantName && rec.participantName !== 'Unknown Participant'
+          ? rec.participantName
+          : profileInfo.displayName || resolvedEmail || 'Unknown Participant'
+      return {
+        ...rec,
+        name: resolvedName,
+        participantName: resolvedName,
+        email: resolvedEmail,
+        accountEmail: resolvedEmail,
+      }
+    })
+  }
+
+  return records
 }
 
 export async function moderateSubmission(

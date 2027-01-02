@@ -33,9 +33,9 @@ service cloud.firestore {
       allow write: if isOwnerAccount();
     }
 
-    // User profile documents: owner-only read/create/update, blocking privilege fields
+    // User profile documents: owner-only create/update, owner or admin/owner read
     match /users/{uid} {
-      allow read: if isOwner(uid);
+      allow read: if isOwner(uid) || isAdminOrOwner();
       allow create: if isOwner(uid)
         && !request.resource.data.keys().hasAny(['role', 'roles', 'isAdmin', 'isOwner']);
       allow update: if isOwner(uid)
