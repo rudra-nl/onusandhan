@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { useLocation } from "react-router-dom"
 import type { ThemeMode } from "../../App"
 import Building from "../../../assets/building.png"
@@ -11,27 +11,14 @@ import Photography from "../../../assets/Vintage_Camera_and_Bengali_Photographs-
 import PhotographyBt from "../../../assets/photography_bt_bg.png"
 import Drawing from "../../../assets/drawing-removebg-preview.png"
 import DrawingBt from "../../../assets/drawing_bt_bg.png"
-import PhotographyIcon from "../../../assets/photography-removebg-preview.png"
-import GeminiArt from "../../../assets/Gemini_Generated_Image_5juas5juas5juas5.png"
-import OnusandhanBanner from "../../../assets/onusandhan.png"
 import './landing.css'
 
 interface LandingProps {
   theme: ThemeMode
 }
 
-const galleryImages = [
-  { id: 1, src: Photography, alt: "Vintage Camera and Bengali Photographs" },
-  { id: 2, src: Drawing, alt: "Traditional Drawing Artwork" },
-  { id: 3, src: Building, alt: "Heritage Architecture" },
-  { id: 4, src: Literature, alt: "Bengali Literature Artwork" },
-  { id: 5, src: GeminiArt, alt: "Cultural Art Illustration" },
-  { id: 6, src: PhotographyIcon, alt: "Photography Showcase" },
-  { id: 7, src: OnusandhanBanner, alt: "Onusandhan Collection" },
-]
-
-function App({ theme }: LandingProps) {
-  const isBlackTheme = theme === "black"
+function App({ theme: _theme }: LandingProps) {
+  void _theme
   const { hash } = useLocation()
   const [isDesktopView, setIsDesktopView] = useState(() =>
     typeof window === "undefined"
@@ -47,16 +34,6 @@ function App({ theme }: LandingProps) {
     mediaQuery.addEventListener("change", handleChange)
     return () => mediaQuery.removeEventListener("change", handleChange)
   }, [])
-  const activeGalleryImages = galleryImages.map((item) => {
-    if (item.id === 1) return { ...item, src: isBlackTheme ? PhotographyBt : Photography }
-    if (item.id === 2) return { ...item, src: isBlackTheme ? DrawingBt : Drawing }
-    if (item.id === 4) return { ...item, src: isBlackTheme ? LiteratureBt : Literature }
-    return item
-  })
-  const viewportRef = useRef<HTMLDivElement | null>(null)
-  const trackRef = useRef<HTMLDivElement | null>(null)
-  const firstGroupRef = useRef<HTMLDivElement | null>(null)
-  const isPausedRef = useRef(false)
 
   useEffect(() => {
     if (!hash) return
@@ -66,57 +43,6 @@ function App({ theme }: LandingProps) {
       target.scrollIntoView({ behavior: "smooth", block: "start" })
     }
   }, [hash])
-
-  useEffect(() => {
-    const viewport = viewportRef.current
-    const track = trackRef.current
-    const firstGroup = firstGroupRef.current
-    if (!viewport || !track || !firstGroup) return
-
-    let offset = 0
-    let lastTime = performance.now()
-    let rafId = 0
-    const speedPxPerSec = 75
-
-    const updateCards = () => {
-      const vpRect = viewport.getBoundingClientRect()
-      const vpCenter = vpRect.left + vpRect.width / 2
-      const halfWidth = Math.max(1, vpRect.width / 2)
-      const cards = track.querySelectorAll<HTMLElement>(".gallery-card")
-
-      cards.forEach((card) => {
-        const rect = card.getBoundingClientRect()
-        const cardCenter = rect.left + rect.width / 2
-        const distance = Math.min(1, Math.abs(cardCenter - vpCenter) / halfWidth)
-        const bell = 0.5 * (1 + Math.cos(Math.PI * distance))
-        const scale = 0.75 + 0.45 * bell
-        const opacity = 0.35 + 0.65 * bell
-
-        card.style.transform = `scale(${scale.toFixed(4)})`
-        card.style.opacity = opacity.toFixed(3)
-        card.style.zIndex = bell > 0.6 ? "2" : "1"
-      })
-    }
-
-    const tick = (now: number) => {
-      const dt = Math.min(0.05, (now - lastTime) / 1000)
-      lastTime = now
-
-      const loopWidth = firstGroup.offsetWidth
-      if (!isPausedRef.current && loopWidth > 0) {
-        offset = (offset + speedPxPerSec * dt) % loopWidth
-        track.style.transform = `translate3d(${-offset}px, 0, 0)`
-      }
-
-      updateCards()
-      rafId = requestAnimationFrame(tick)
-    }
-
-    updateCards()
-    rafId = requestAnimationFrame(tick)
-
-    return () => cancelAnimationFrame(rafId)
-  }, [])
   
 
   return (
@@ -213,38 +139,6 @@ function App({ theme }: LandingProps) {
           </p>
         </div>
       </div>
-
-      <div className="gallery-section" id="gallery">
-        <h2 className="about-heading gallery-heading">অতীতের কাজ — Past Works</h2>
-        <div
-          className="gallery-viewport"
-          ref={viewportRef}
-          onMouseEnter={() => {
-            isPausedRef.current = true
-          }}
-          onMouseLeave={() => {
-            isPausedRef.current = false
-          }}
-        >
-          <div className="gallery-track" ref={trackRef}>
-            <div className="gallery-group" ref={firstGroupRef}>
-              {activeGalleryImages.map((item) => (
-                <div className="gallery-card" key={`a-${item.id}`}>
-                  <img src={item.src} alt={item.alt} />
-                </div>
-              ))}
-            </div>
-            <div className="gallery-group" aria-hidden="true">
-              {activeGalleryImages.map((item) => (
-                <div className="gallery-card" key={`b-${item.id}`}>
-                  <img src={item.src} alt="" />
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
     </div>
   )
 }

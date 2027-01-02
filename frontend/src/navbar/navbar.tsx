@@ -80,11 +80,6 @@ function Navbar({ theme, setTheme }: NavbarProps) {
               About Us
             </Link>
           </h3>
-          <h3>
-            <Link to="/#gallery" className="nav-link" onClick={(e) => handleSectionClick(e, "gallery")}>
-              Past Works
-            </Link>
-          </h3>
           <h3><Link to="/highlights" className="nav-link">Highlights</Link></h3>
           <h3><Link to="/competitions" className="nav-link">Competitions</Link></h3>
           {showModeratorLink && (
@@ -169,13 +164,6 @@ function Navbar({ theme, setTheme }: NavbarProps) {
               onClick={(e) => handleSectionClick(e, "about")}
             >
               About Us
-            </Link>
-            <Link
-              to="/#gallery"
-              className="mobile-menu-item"
-              onClick={(e) => handleSectionClick(e, "gallery")}
-            >
-              Past Works
             </Link>
             <Link
               to="/highlights"
