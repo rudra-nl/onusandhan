@@ -8,7 +8,6 @@ import {
   sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
   updateProfile,
   type Auth,
@@ -87,14 +86,6 @@ export function subscribeToAuth(callback: (user: User | null) => void): () => vo
   return onAuthStateChanged(auth, callback)
 }
 
-function shouldUseRedirectAuth(): boolean {
-  if (typeof window === 'undefined' || typeof window.open !== 'function') {
-    return true
-  }
-  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
-  return /Android|iPhone|iPad|iPod|Mobile|FBAN|FBAV|Instagram|Line|WhatsApp/i.test(ua)
-}
-
 export async function completeGoogleRedirectSignIn(): Promise<User | null> {
   const auth = getFirebaseAuth()
   if (!auth) return null
@@ -108,10 +99,10 @@ export async function completeGoogleRedirectSignIn(): Promise<User | null> {
 
 let signInInFlight: Promise<User | null> | null = null
 
-export async function signInWithGoogle(): Promise<User | null> {
+export function signInWithGoogle(): Promise<User | null> {
   const auth = getFirebaseAuth()
   if (!auth) {
-    throw new Error('Firebase is not configured. Fill in frontend/.env first.')
+    return Promise.reject(new Error('Firebase is not configured. Fill in frontend/.env first.'))
   }
 
   if (signInInFlight) {
@@ -119,34 +110,33 @@ export async function signInWithGoogle(): Promise<User | null> {
   }
 
   const provider = new GoogleAuthProvider()
+  // Call signInWithPopup synchronously within the user gesture (never await before this)
+  const popupPromise = signInWithPopup(auth, provider)
 
-  signInInFlight = (async () => {
-    if (shouldUseRedirectAuth()) {
-      await signInWithRedirect(auth, provider)
-      return null
-    }
-
-    try {
-      const result = await signInWithPopup(auth, provider)
-      return result.user
-    } catch (error) {
-      const code =
-        error && typeof error === 'object' && 'code' in error ? String(error.code) : ''
-      const message = error instanceof Error ? error.message : String(error)
-      if (
-        code === 'auth/popup-blocked' ||
-        code === 'auth/cancelled-popup-request' ||
-        error instanceof TypeError ||
-        /window\.open/i.test(message)
-      ) {
-        await signInWithRedirect(auth, provider)
-        return null
+  signInInFlight = popupPromise
+    .then(async (result) => {
+      const signedInUser = result.user
+      const db = getFirebaseDb()
+      if (db && signedInUser) {
+        const userRef = doc(db, 'users', signedInUser.uid)
+        const existingSnap = await getDoc(userRef).catch(() => null)
+        const existingData = existingSnap?.exists() ? existingSnap.data() : {}
+        await setDoc(
+          userRef,
+          {
+            displayName: existingData.displayName || signedInUser.displayName || '',
+            email: existingData.email || signedInUser.email || '',
+            userId: signedInUser.uid,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true },
+        ).catch(() => {})
       }
-      throw error
-    }
-  })().finally(() => {
-    signInInFlight = null
-  })
+      return signedInUser
+    })
+    .finally(() => {
+      signInInFlight = null
+    })
 
   return signInInFlight
 }

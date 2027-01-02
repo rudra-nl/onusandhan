@@ -1,4 +1,5 @@
 import { useEffect, useState, type SubmitEvent } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import type { User } from 'firebase/auth'
 import './AuthSplitCard.css'
 import {
@@ -76,6 +77,8 @@ function GoogleLogo() {
 }
 
 export function AuthSplitCard({ unverifiedUser, onVerified }: AuthSplitCardProps) {
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
   const [isLoginMode, setIsLoginMode] = useState(false)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -95,18 +98,26 @@ export function AuthSplitCard({ unverifiedUser, onVerified }: AuthSplitCardProps
     return () => window.clearInterval(timer)
   }, [cooldown, cooldownKey])
 
-  const handleGoogleAuth = async () => {
+  const handleGoogleAuth = () => {
     if (submitting) return
     setSubmitting(true)
     setError(null)
     setInfo(null)
-    try {
-      await signInWithGoogle()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google Sign-In failed.')
-    } finally {
-      setSubmitting(false)
-    }
+    void signInWithGoogle()
+      .then((signedInUser) => {
+        if (signedInUser) {
+          onVerified?.()
+          if (pathname === '/auth' || pathname === '/login') {
+            navigate('/account', { replace: true })
+          }
+        }
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : 'Google Sign-In failed.')
+      })
+      .finally(() => {
+        setSubmitting(false)
+      })
   }
 
   const handleSignUpSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
@@ -234,7 +245,7 @@ export function AuthSplitCard({ unverifiedUser, onVerified }: AuthSplitCardProps
             type='button'
             className='auth-google-btn'
             disabled={submitting}
-            onClick={() => void handleGoogleAuth()}
+            onClick={handleGoogleAuth}
           >
             <GoogleLogo />
             <span>Continue with Google</span>
@@ -282,7 +293,7 @@ export function AuthSplitCard({ unverifiedUser, onVerified }: AuthSplitCardProps
             type='button'
             className='auth-google-btn'
             disabled={submitting}
-            onClick={() => void handleGoogleAuth()}
+            onClick={handleGoogleAuth}
           >
             <GoogleLogo />
             <span>Continue with Google</span>
