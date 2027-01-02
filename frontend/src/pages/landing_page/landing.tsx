@@ -77,6 +77,34 @@ function App({ theme: _theme }: LandingProps) {
           )}
         
         </div>
+
+        <button
+          type="button"
+          className="scroll-down-btn"
+          aria-label="Scroll down to About Us"
+          onClick={() => {
+            document.getElementById("about")?.scrollIntoView({
+              behavior: "smooth",
+              block: "start",
+            })
+          }}
+        >
+          <span className="scroll-down-wave" aria-hidden="true" />
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <polyline points="19 12 12 19 5 12" />
+          </svg>
+        </button>
       </div>
 
       <div className="about-section" id="about">
