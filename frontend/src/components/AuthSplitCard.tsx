@@ -112,7 +112,24 @@ export function AuthSplitCard({ unverifiedUser, onVerified }: AuthSplitCardProps
           }
         }
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
+        const code =
+          err && typeof err === 'object' && 'code' in err ? String(err.code) : ''
+        if (
+          code === 'auth/popup-blocked' ||
+          code === 'auth/operation-not-supported-in-this-environment'
+        ) {
+          setError(
+            'Popup was blocked. Please allow popups or open this link directly in Chrome/Safari.',
+          )
+          return
+        }
+        if (
+          code === 'auth/popup-closed-by-user' ||
+          code === 'auth/cancelled-popup-request'
+        ) {
+          return
+        }
         setError(err instanceof Error ? err.message : 'Google Sign-In failed.')
       })
       .finally(() => {
