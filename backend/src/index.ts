@@ -8,6 +8,7 @@ import {
 } from './b2.js'
 import {
   createCompetitionInFirestore,
+  deleteCompetitionInFirestore,
   deleteUserRole,
   updateCompetitionDeadlineInFirestore,
   upsertUserRole,
@@ -140,6 +141,16 @@ app.patch('/api/competitions/:id/deadline', async (req, res, next) => {
       endTimestampMs: req.body?.endTimestampMs,
     })
     res.json({ ok: true })
+  } catch (error) {
+    next(error)
+  }
+})
+
+app.delete('/api/competitions/:id', async (req, res, next) => {
+  try {
+    await verifyAdminOrOwnerCaller(req.headers.authorization)
+    const result = await deleteCompetitionInFirestore(req.params.id)
+    res.json({ ok: true, ...result })
   } catch (error) {
     next(error)
   }

@@ -6,13 +6,14 @@ import Account from "./pages/account/acc"
 import Competitions from "./pages/competitions/comp"
 import Highlights from "./pages/highlights/highlights"
 import Moderator from "./pages/moderator/moderator"
-import { Route, Routes } from 'react-router-dom'
+import { Route, Routes, Navigate } from 'react-router-dom'
+import { AuthSplitCard } from './components/AuthSplitCard'
 import { useAuthRole } from './hooks/useAuthRole'
-import { completeGoogleRedirectSignIn, isFirebaseConfigured, signInWithGoogle } from './lib/firebase'
+import { completeGoogleRedirectSignIn, isFirebaseConfigured } from './lib/firebase'
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuthRole()
-  const [signingIn, setSigningIn] = useState(false)
+  const [, setVerificationTick] = useState(0)
 
   if (!isFirebaseConfigured()) {
     return <>{children}</>
@@ -20,34 +21,46 @@ function RequireAuth({ children }: { children: ReactNode }) {
 
   if (loading) {
     return (
-      <div style={{ padding: '48px 16px', textAlign: 'center' }}>
+      <div className='auth-page-wrap'>
         <p>Checking authentication...</p>
       </div>
     )
   }
 
-  if (!user) {
+  if (!user || !user.emailVerified) {
     return (
-      <div style={{ padding: '48px 16px', textAlign: 'center', display: 'grid', gap: '12px', justifyItems: 'center' }}>
-        <h2>Sign in required</h2>
-        <p>Please sign in with Google to view this page.</p>
-        <button
-          type='button'
-          className='join'
-          style={{ width: 'auto', padding: '0 18px', height: '38px' }}
-          disabled={signingIn}
-          onClick={() => {
-            setSigningIn(true)
-            void signInWithGoogle().finally(() => setSigningIn(false))
-          }}
-        >
-          {signingIn ? 'Signing in...' : 'Sign in with Google'}
-        </button>
-      </div>
+      <AuthSplitCard
+        unverifiedUser={user && !user.emailVerified ? user : null}
+        onVerified={() => setVerificationTick((t) => t + 1)}
+      />
     )
   }
 
   return <>{children}</>
+}
+
+function AuthRoute() {
+  const { user, loading } = useAuthRole()
+  const [, setVerificationTick] = useState(0)
+
+  if (loading) {
+    return (
+      <div className='auth-page-wrap'>
+        <p>Checking authentication...</p>
+      </div>
+    )
+  }
+
+  if (user && user.emailVerified) {
+    return <Navigate to='/account' replace />
+  }
+
+  return (
+    <AuthSplitCard
+      unverifiedUser={user && !user.emailVerified ? user : null}
+      onVerified={() => setVerificationTick((t) => t + 1)}
+    />
+  )
 }
 
 export type ThemeMode = 'black' | 'light'
@@ -91,6 +104,8 @@ function App() {
       <div>
         <Routes>
           <Route path='/' element={<Landing theme={theme} />} />
+          <Route path='/auth' element={<AuthRoute />} />
+          <Route path='/login' element={<AuthRoute />} />
           <Route path='/acc' element={<RequireAuth><Account /></RequireAuth>} />
           <Route path='/account' element={<RequireAuth><Account /></RequireAuth>} />
           <Route path='/comp' element={<RequireAuth><Competitions /></RequireAuth>} />

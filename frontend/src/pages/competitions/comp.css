@@ -564,6 +564,46 @@
   cursor: pointer;
 }
 
+.comp-card-upcoming {
+  cursor: default;
+}
+
+.comp-upcoming-hint {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.comp-delete-btn {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 3;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 999px;
+  background-color: #dc2626;
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.comp-delete-btn:hover {
+  background-color: #b91c1c;
+  transform: scale(1.06);
+}
+
 @media (max-width: 1024px) {
   .comp-window {
     width: 92%;

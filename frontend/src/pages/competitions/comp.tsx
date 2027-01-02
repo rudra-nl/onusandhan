@@ -4,6 +4,7 @@ import { SignedFileViewer } from '../../components/SignedFileViewer'
 import { useAuthRole } from '../../hooks/useAuthRole'
 import {
   createCompetitionEvent,
+  deleteCompetitionEvent,
   getCompetitionsFromFirestore,
   getCompetitionSubmissionsForModeration,
   getContestSubmissionCounts,
@@ -193,14 +194,6 @@ function useVisibleLiveCards(): number {
   return count
 }
 
-interface SubmittedEntry {
-  competitionTitle: string
-  name: string
-  fileKey: string
-  fileName: string
-  contentType: string
-}
-
 function Competitions() {
   const { user, canModerate: isModerator } = useAuthRole()
   const [startIndex, setStartIndex] = useState(0)
@@ -213,10 +206,10 @@ function Competitions() {
   const [signingIn, setSigningIn] = useState(false)
   const [authNotice, setAuthNotice] = useState<string | null>(null)
   const [uploadError, setUploadError] = useState<string | null>(null)
-  const [recentSubmissions, setRecentSubmissions] = useState<SubmittedEntry[]>([])
   const [submittedCompetitionIds, setSubmittedCompetitionIds] = useState<Set<string>>(new Set())
   const [contestCounts, setContestCounts] = useState<Record<string, number>>({})
   const [dynamicCompetitions, setDynamicCompetitions] = useState<Competition[]>([])
+  const [hiddenStaticIds, setHiddenStaticIds] = useState<Set<string>>(() => new Set())
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   const [showCreateModal, setShowCreateModal] = useState(false)
@@ -287,15 +280,6 @@ function Competitions() {
         setSubmittedCompetitionIds(
           new Set(records.map((rec) => String(rec.competitionId))),
         )
-        setRecentSubmissions(
-          records.map((rec) => ({
-            competitionTitle: rec.competitionTitle,
-            name: rec.name,
-            fileKey: rec.fileKey,
-            fileName: rec.fileName,
-            contentType: rec.contentType,
-          })),
-        )
       })
       .catch(() => {
         // ignore if Firestore rules or indexes are not yet deployed
@@ -306,7 +290,7 @@ function Competitions() {
     ...dynamicCompetitions,
     ...upcomingAndLiveCompetitions,
     ...participatedCompetitions,
-  ]
+  ].filter((comp) => !hiddenStaticIds.has(String(comp.id)))
 
   const activeUpcomingAndLive: Competition[] = []
   const pastCompetitionsList: Competition[] = []
@@ -567,7 +551,31 @@ function Competitions() {
     }
   }
 
+  const handleDeleteCompetition = async (comp: Competition) => {
+    if (!isModerator) return
+    const confirmed = window.confirm(`Delete "${comp.title}"? This cannot be undone.`)
+    if (!confirmed) return
+
+    try {
+      if (typeof comp.id === 'string') {
+        await deleteCompetitionEvent(comp.id)
+        setDynamicCompetitions((prev) => prev.filter((item) => item.id !== comp.id))
+      } else {
+        setHiddenStaticIds((prev) => new Set(prev).add(String(comp.id)))
+      }
+      setToast({ type: 'success', message: `Deleted "${comp.title}".` })
+    } catch (error) {
+      setToast({
+        type: 'error',
+        message: error instanceof Error ? error.message : 'Failed to delete event.',
+      })
+    }
+  }
+
   const openCompetitionModal = (comp: Competition) => {
+    if (comp.status !== 'Live') {
+      return
+    }
     if (isFirebaseConfigured() && !user) {
       setAuthNotice('Please sign in with Google before submitting an entry.')
       void handleGoogleSignIn()
@@ -660,16 +668,6 @@ function Competitions() {
       setSubmittedCompetitionIds((prev) =>
         new Set(prev).add(String(selectedCompetition.id)),
       )
-      setRecentSubmissions((prev) => [
-        {
-          competitionTitle: selectedCompetition.title,
-          name: name.trim(),
-          fileKey: key,
-          fileName: photograph.name,
-          contentType: photograph.type,
-        },
-        ...prev,
-      ])
 
       setSelectedCompetition(null)
       setName('')
@@ -774,62 +772,91 @@ function Competitions() {
               className='comp-slider-track'
               style={{ '--slide-index': safeStartIndex } as CSSProperties}
             >
-              {activeUpcomingAndLive.map((comp) => (
-                <div
-                  className='comp-card comp-card-interactive comp-slide-card'
-                  key={comp.id}
-                  role='button'
-                  tabIndex={0}
-                  onClick={() => openCompetitionModal(comp)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault()
-                      openCompetitionModal(comp)
+              {activeUpcomingAndLive.map((comp) => {
+                const isLive = comp.status === 'Live'
+                return (
+                  <div
+                    className={
+                      isLive
+                        ? 'comp-card comp-card-interactive comp-slide-card'
+                        : 'comp-card comp-card-upcoming comp-slide-card'
                     }
-                  }}
-                >
-                  <div className='comp-card-image'>
-                    {comp.imageFileKey ? (
-                      <SignedFileViewer
-                        fileKey={comp.imageFileKey}
-                        contentType={comp.imageContentType}
-                        fileName={comp.title}
-                      />
-                    ) : (
-                      <img src={comp.image} alt={comp.title} />
-                    )}
-                    <span className={`comp-badge comp-badge-${comp.status.toLowerCase()}`}>
-                      {comp.status}
-                    </span>
-                  </div>
-                  <div className='comp-card-body'>
-                    <h3 className='comp-card-title'>{comp.title}</h3>
-                    <p><span className='comp-label'>Theme :</span> {comp.theme}</p>
-                    <p><span className='comp-label'>Category :</span> {comp.category}</p>
-                    <p><span className='comp-label'>Start Date :</span> {comp.startDate}</p>
-                    <p><span className='comp-label'>End Date :</span> {comp.endDate}</p>
-                    <span className='comp-participate-hint'>
-                      {activeSubmittedIds.has(String(comp.id))
-                        ? 'Already Submitted / ইতিমধ্যেই জমা দেওয়া হয়েছে'
-                        : 'Click to Submit Entry'}
-                    </span>
-                    {isModerator && typeof comp.id === 'string' && (
-                      <div
-                        className='comp-moderate-actions'
-                        onClick={(event) => event.stopPropagation()}
-                      >
+                    key={comp.id}
+                    role={isLive ? 'button' : undefined}
+                    tabIndex={isLive ? 0 : undefined}
+                    onClick={isLive ? () => openCompetitionModal(comp) : undefined}
+                    onKeyDown={
+                      isLive
+                        ? (event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault()
+                              openCompetitionModal(comp)
+                            }
+                          }
+                        : undefined
+                    }
+                  >
+                    <div className='comp-card-image'>
+                      {isModerator && (
                         <button
                           type='button'
-                          className='comp-moderate-btn'
-                          onClick={() => openEditDeadlineModal(comp)}
+                          className='comp-delete-btn'
+                          aria-label={`Delete ${comp.title}`}
+                          title={`Delete ${comp.title}`}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            void handleDeleteCompetition(comp)
+                          }}
                         >
-                          Edit Deadline
+                          -
                         </button>
-                      </div>
-                    )}
+                      )}
+                      {comp.imageFileKey ? (
+                        <SignedFileViewer
+                          fileKey={comp.imageFileKey}
+                          contentType={comp.imageContentType}
+                          fileName={comp.title}
+                        />
+                      ) : (
+                        <img src={comp.image} alt={comp.title} />
+                      )}
+                      <span className={`comp-badge comp-badge-${comp.status.toLowerCase()}`}>
+                        {comp.status}
+                      </span>
+                    </div>
+                    <div className='comp-card-body'>
+                      <h3 className='comp-card-title'>{comp.title}</h3>
+                      <p><span className='comp-label'>Theme :</span> {comp.theme}</p>
+                      <p><span className='comp-label'>Category :</span> {comp.category}</p>
+                      <p><span className='comp-label'>Start Date :</span> {comp.startDate}</p>
+                      <p><span className='comp-label'>End Date :</span> {comp.endDate}</p>
+                      {isLive ? (
+                        <span className='comp-participate-hint'>
+                          {activeSubmittedIds.has(String(comp.id))
+                            ? 'Already Submitted / ইতিমধ্যেই জমা দেওয়া হয়েছে'
+                            : 'Click to Submit Entry'}
+                        </span>
+                      ) : (
+                        <span className='comp-upcoming-hint'>Opens on {comp.startDate}</span>
+                      )}
+                      {isModerator && typeof comp.id === 'string' && (
+                        <div
+                          className='comp-moderate-actions'
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <button
+                            type='button'
+                            className='comp-moderate-btn'
+                            onClick={() => openEditDeadlineModal(comp)}
+                          >
+                            Edit Deadline
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           </div>
 
@@ -855,6 +882,20 @@ function Competitions() {
           {pastCompetitionsList.map((comp) => (
             <div className='comp-card' key={comp.id}>
               <div className='comp-card-image'>
+                {isModerator && (
+                  <button
+                    type='button'
+                    className='comp-delete-btn'
+                    aria-label={`Delete ${comp.title}`}
+                    title={`Delete ${comp.title}`}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      void handleDeleteCompetition(comp)
+                    }}
+                  >
+                    -
+                  </button>
+                )}
                 {comp.imageFileKey ? (
                   <SignedFileViewer
                     fileKey={comp.imageFileKey}
@@ -920,33 +961,7 @@ function Competitions() {
         </div>
       </section>
 
-      {recentSubmissions.length > 0 && (
-        <section className='comp-section'>
-          <div className='comp-section-header'>
-            <h2 className='comp-section-heading'>RECENT SUBMISSIONS</h2>
-          </div>
-          <div className='comp-grid comp-grid-participated'>
-            {recentSubmissions.map((entry) => (
-              <div className='comp-card' key={entry.fileKey}>
-                <div className='comp-card-image'>
-                  <SignedFileViewer
-                    fileKey={entry.fileKey}
-                    contentType={entry.contentType}
-                    fileName={entry.fileName}
-                  />
-                </div>
-                <div className='comp-card-body'>
-                  <h3 className='comp-card-title'>{entry.competitionTitle}</h3>
-                  <p><span className='comp-label'>Participant :</span> {entry.name}</p>
-                  <p><span className='comp-label'>File :</span> {entry.fileName}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {selectedCompetition && (
+      {selectedCompetition && selectedCompetition.status === 'Live' && (
         <div className='comp-modal-overlay' onClick={closeModal}>
           <div
             className='comp-modal'

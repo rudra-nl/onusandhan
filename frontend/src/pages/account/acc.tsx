@@ -1,67 +1,35 @@
 import { useEffect, useState, type ChangeEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
 import './acc.css'
 import { SignedFileViewer } from '../../components/SignedFileViewer'
 import { useAuthRole } from '../../hooks/useAuthRole'
 import {
+  getCompetitionsFromFirestore,
   getUserCertificates,
-  getUserPosts,
   getUserProfile,
+  getUserSubmissions,
   saveUserProfile,
-  type PostCategory,
+  signOutUser,
   type UserProfileData,
 } from '../../lib/firebase'
 import { formatUploadError, uploadFileToB2, validateUploadFile } from '../../lib/storageApi'
-import BuildingImg from '../../../assets/building.png'
-import DrawingImg from '../../../assets/drawing-removebg-preview.png'
-import PhotographyImg from '../../../assets/photography-removebg-preview.png'
-import VintagePhotoImg from '../../../assets/Vintage_Camera_and_Bengali_Photographs-removebg-preview.png'
-import LiteratureImg from '../../../assets/literature-removebg-preview.png'
-import GeminiArtImg from '../../../assets/Gemini_Generated_Image_5juas5juas5juas5.png'
-import OnusandhanImg from '../../../assets/onusandhan.png'
-import LogoImg from '../../../assets/logo.png'
 
 interface Certificate {
-  id: string | number
-  image: string
-  fileKey?: string
-  contentType?: string
+  id: string
+  fileKey: string
+  contentType: string
   title: string
 }
 
-const defaultCertificates: Certificate[] = [
-  {
-    id: 1,
-    image:
-      'https://media.istockphoto.com/id/1443211783/photo/3d-render-white-stripe-wave-background.jpg?s=612x612&w=0&k=20&c=2wH6y82_Bpvs-BZOnXbzqBvsZwxniGxz0WPcs4G9FwM=',
-    title: 'Certificate 1',
-  },
-  {
-    id: 2,
-    image:
-      'https://media.istockphoto.com/id/1443211783/photo/3d-render-white-stripe-wave-background.jpg?s=612x612&w=0&k=20&c=2wH6y82_Bpvs-BZOnXbzqBvsZwxniGxz0WPcs4G9FwM=',
-    title: 'Certificate 2',
-  },
-]
-
-interface Post {
-  id: string | number
-  image: string
-  fileKey?: string
-  contentType?: string
+interface ParticipatedChallenge {
+  id: string
+  competitionTitle: string
+  category: string
   date: string
-  category: PostCategory
+  fileKey: string
+  contentType: string
+  fileName: string
 }
-
-const defaultPosts: Post[] = [
-  { id: 1, image: VintagePhotoImg, date: '12 Oct 2026', category: 'Photography' },
-  { id: 2, image: DrawingImg, date: '18 Oct 2026', category: 'Drawing' },
-  { id: 3, image: PhotographyImg, date: '25 Oct 2026', category: 'Photography' },
-  { id: 4, image: BuildingImg, date: '02 Nov 2026', category: 'Photography' },
-  { id: 5, image: GeminiArtImg, date: '10 Nov 2026', category: 'Drawing' },
-  { id: 6, image: LiteratureImg, date: '16 Nov 2026', category: 'Drawing' },
-  { id: 7, image: OnusandhanImg, date: '24 Nov 2026', category: 'Photography' },
-  { id: 8, image: LogoImg, date: '01 Dec 2026', category: 'Drawing' },
-]
 
 const defaultProfile: UserProfileData = {
   displayName: 'PARVAZ MUSHARRAF HUSSAIN',
@@ -75,11 +43,13 @@ const DEFAULT_BANNER_URL =
   'https://media.istockphoto.com/id/1443211783/photo/3d-render-white-stripe-wave-background.jpg?s=612x612&w=0&k=20&c=2wH6y82_Bpvs-BZOnXbzqBvsZwxniGxz0WPcs4G9FwM='
 
 function Account() {
+  const navigate = useNavigate()
   const { user, role: userRole } = useAuthRole()
   const [profile, setProfile] = useState<UserProfileData>(defaultProfile)
-  const [certificates, setCertificates] = useState<Certificate[]>(defaultCertificates)
-  const [posts, setPosts] = useState<Post[]>(defaultPosts)
+  const [certificates, setCertificates] = useState<Certificate[]>([])
+  const [challenges, setChallenges] = useState<ParticipatedChallenge[]>([])
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
   const [avatarError, setAvatarError] = useState<string | null>(null)
   const [avatarSuccess, setAvatarSuccess] = useState<string | null>(null)
 
@@ -104,41 +74,44 @@ function Account() {
 
     getUserCertificates(user.uid)
       .then((records) => {
-        if (records.length > 0) {
-          setCertificates(
-            records.map((rec) => ({
-              id: rec.id,
-              image: '',
-              fileKey: rec.fileKey,
-              contentType: rec.contentType,
-              title: rec.title,
-            })),
-          )
-        }
+        setCertificates(
+          records.map((rec) => ({
+            id: rec.id,
+            fileKey: rec.fileKey,
+            contentType: rec.contentType,
+            title: rec.title,
+          })),
+        )
       })
-      .catch(() => {})
+      .catch(() => {
+        setCertificates([])
+      })
 
-    getUserPosts(user.uid)
-      .then((records) => {
-        if (records.length > 0) {
-          setPosts(
-            records.map((rec) => ({
-              id: rec.id,
-              image: '',
-              fileKey: rec.fileKey,
-              contentType: rec.contentType,
-              date: rec.createdAtLabel,
-              category: rec.category,
-            })),
-          )
-        }
+    Promise.all([getUserSubmissions(user.uid), getCompetitionsFromFirestore()])
+      .then(([submissions, comps]) => {
+        const categoryById = new Map<string, string>(
+          comps.map((c) => [String(c.id), c.category]),
+        )
+        setChallenges(
+          submissions.map((sub) => ({
+            id: sub.id,
+            competitionTitle: sub.competitionTitle || `Competition #${sub.competitionId}`,
+            category: categoryById.get(String(sub.competitionId)) ?? 'Competition Entry',
+            date: sub.createdAtLabel,
+            fileKey: sub.fileKey,
+            contentType: sub.contentType,
+            fileName: sub.fileName,
+          })),
+        )
       })
-      .catch(() => {})
+      .catch(() => {
+        setChallenges([])
+      })
   }, [user])
 
   const activeProfile = user ? profile : defaultProfile
-  const activeCertificates = user ? certificates : defaultCertificates
-  const activePosts = user ? posts : defaultPosts
+  const activeCertificates = user ? certificates : []
+  const activeChallenges = user ? challenges : []
   const visibleCertificates = activeCertificates.slice(0, 4)
 
   const handleImageUpload = async (
@@ -186,6 +159,20 @@ function Account() {
     } finally {
       setUploadingAvatar(false)
       event.target.value = ''
+    }
+  }
+
+  const handleSignOut = async () => {
+    if (signingOut) return
+    setSigningOut(true)
+    try {
+      await signOutUser()
+      setProfile(defaultProfile)
+      setCertificates([])
+      setChallenges([])
+      navigate('/', { replace: true })
+    } finally {
+      setSigningOut(false)
     }
   }
 
@@ -305,52 +292,68 @@ function Account() {
 
         <div className='certificates'>
           <h4 className='section-heading my_certificates'>MY CERTIFICATES</h4>
-          <div className='pics' data-count={visibleCertificates.length}>
-            {visibleCertificates.map((cert) => (
-              <div className='certificate-card' key={cert.id}>
-                {cert.fileKey ? (
+          {visibleCertificates.length === 0 ? (
+            <div className='acc-empty-state'>NO CERTIFICATE ISSUED</div>
+          ) : (
+            <div className='pics' data-count={visibleCertificates.length}>
+              {visibleCertificates.map((cert) => (
+                <div className='certificate-card' key={cert.id}>
                   <SignedFileViewer
                     fileKey={cert.fileKey}
                     contentType={cert.contentType}
                     fileName={cert.title}
                   />
-                ) : (
-                  <img src={cert.image} alt={cert.title} />
-                )}
-              </div>
-            ))}
-          </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
       <div className='posts-section'>
-        <h4 className='posts-heading'>MY POSTS</h4>
-        <div className='posts-grid'>
-          {activePosts.map((post) => (
-            <div className='post-card' key={post.id}>
-              <div className='post-image'>
-                {post.fileKey ? (
+        <h4 className='posts-heading'>CHALLENGES YOU PARTICIPATED</h4>
+        {activeChallenges.length === 0 ? (
+          <div className='acc-empty-state'>No challenges participated yet.</div>
+        ) : (
+          <div className='posts-grid'>
+            {activeChallenges.map((item) => (
+              <div className='post-card' key={item.id}>
+                <div className='post-image'>
                   <SignedFileViewer
-                    fileKey={post.fileKey}
-                    contentType={post.contentType}
-                    fileName={`${post.category} post from ${post.date}`}
+                    fileKey={item.fileKey}
+                    contentType={item.contentType}
+                    fileName={item.fileName || item.competitionTitle}
                   />
-                ) : (
-                  <img src={post.image} alt={`${post.category} post from ${post.date}`} />
-                )}
+                </div>
+                <div className='post-details'>
+                  <p>
+                    <span className='post-label'>Event :</span> {item.competitionTitle}
+                  </p>
+                  <p>
+                    <span className='post-label'>Category :</span> {item.category}
+                  </p>
+                  <p>
+                    <span className='post-label'>Date :</span> {item.date}
+                  </p>
+                </div>
               </div>
-              <div className='post-details'>
-                <p>
-                  <span className='post-label'>Date :</span> {post.date}
-                </p>
-                <p>
-                  <span className='post-label'>Category :</span> {post.category}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
+
+      {user && (
+        <div className='acc-signout-section'>
+          <button
+            type='button'
+            className='acc-signout-btn'
+            disabled={signingOut}
+            onClick={() => void handleSignOut()}
+          >
+            {signingOut ? 'Signing Out...' : 'Sign Out'}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

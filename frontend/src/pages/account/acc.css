@@ -2,6 +2,7 @@
     /* background-color: aqua; */
     width: 65%;
     height: auto;
+    padding-top: calc(64px + 3rem);
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -106,6 +107,54 @@
 
 .acc-avatar-upload-btn:hover {
   transform: scale(1.08);
+}
+
+.acc-empty-state {
+  min-height: 140px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 20px;
+  border-radius: 12px;
+  border: 1px dashed var(--border-color);
+  background-color: var(--bg-card-subtle);
+  color: var(--text-muted);
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.acc-signout-section {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  margin: 28px 0 48px;
+}
+
+.acc-signout-btn {
+  padding: 10px 28px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-color);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.94rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.15s ease;
+}
+
+.acc-signout-btn:hover:not(:disabled) {
+  background-color: #991b1b;
+  border-color: #991b1b;
+  color: #fff8ef;
+  transform: translateY(-1px);
+}
+
+.acc-signout-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 .about{
     width: 92%;

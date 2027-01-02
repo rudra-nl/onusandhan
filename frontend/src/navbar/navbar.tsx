@@ -4,10 +4,7 @@ import Logo from "../../assets/logo.png"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import type { SetThemeMode, ThemeMode } from "../App"
 import { useAuthRole } from "../hooks/useAuthRole"
-import {
-  isFirebaseConfigured,
-  signInWithGoogle,
-} from "../lib/firebase"
+import { isFirebaseConfigured } from "../lib/firebase"
 
 interface NavbarProps {
   theme: ThemeMode
@@ -19,27 +16,19 @@ function Navbar({ theme, setTheme }: NavbarProps) {
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const { user, isOwner } = useAuthRole()
-  const [signingIn, setSigningIn] = useState(false)
   const showModeratorLink = isOwner
 
-  const handleJoinOrAccountClick = async () => {
-    if (signingIn) return
+  const handleJoinOrAccountClick = () => {
     setMenuOpen(false)
-    if (user || !isFirebaseConfigured()) {
+    if (!isFirebaseConfigured()) {
       navigate("/account")
       return
     }
-    setSigningIn(true)
-    try {
-      const signedInUser = await signInWithGoogle()
-      if (signedInUser) {
-        navigate("/account")
-      }
-    } catch {
-      // ignore popup cancellation
-    } finally {
-      setSigningIn(false)
+    if (!user || !user.emailVerified) {
+      navigate("/auth")
+      return
     }
+    navigate("/account")
   }
 
   useEffect(() => {
@@ -144,10 +133,9 @@ function Navbar({ theme, setTheme }: NavbarProps) {
             <button
               type="button"
               className="join"
-              disabled={signingIn}
               onClick={handleJoinOrAccountClick}
             >
-              {signingIn ? "Signing in..." : "Join Us"}
+              Join Us
             </button>
           )}
           <button
@@ -215,10 +203,9 @@ function Navbar({ theme, setTheme }: NavbarProps) {
             <button
               type="button"
               className="mobile-menu-item mobile-menu-join"
-              disabled={signingIn}
               onClick={handleJoinOrAccountClick}
             >
-              {user ? "Account" : signingIn ? "Signing in..." : "Join Us"}
+              {user ? "Account" : "Join Us"}
             </button>
           </nav>
         </>

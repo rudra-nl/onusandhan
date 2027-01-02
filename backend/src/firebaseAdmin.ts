@@ -254,3 +254,21 @@ export async function updateCompetitionDeadlineInFirestore(input: {
     updatedAt: FieldValue.serverTimestamp(),
   })
 }
+
+export async function deleteCompetitionInFirestore(competitionId: unknown): Promise<{ id: string }> {
+  if (typeof competitionId !== 'string' || !competitionId.trim()) {
+    throw new ValidationError('Competition ID is required.')
+  }
+  const cleanId = competitionId.trim()
+  const { db } = await getAdminFirestore().catch((err: unknown) => {
+    if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()) {
+      throw new ConfigError(
+        'FIREBASE_ADMIN_MISSING_ENV',
+        'Firebase Admin credentials are not configured on the server. Set FIREBASE_SERVICE_ACCOUNT_JSON.',
+      )
+    }
+    throw err
+  })
+  await db.collection('competitions').doc(cleanId).delete()
+  return { id: cleanId }
+}

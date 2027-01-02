@@ -1,12 +1,16 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app'
 import {
+  createUserWithEmailAndPassword,
   getAuth,
   getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
+  sendEmailVerification,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
   signOut,
+  updateProfile,
   type Auth,
   type User,
 } from 'firebase/auth'
@@ -151,6 +155,59 @@ export async function signOutUser(): Promise<void> {
   const auth = getFirebaseAuth()
   if (!auth) return
   await signOut(auth)
+}
+
+export async function signUpWithEmail(input: {
+  name: string
+  email: string
+  password: string
+}): Promise<User> {
+  const auth = getFirebaseAuth()
+  if (!auth) {
+    throw new Error('Firebase is not configured. Fill in frontend/.env first.')
+  }
+  const credential = await createUserWithEmailAndPassword(
+    auth,
+    input.email.trim(),
+    input.password,
+  )
+  const trimmedName = input.name.trim()
+  if (trimmedName) {
+    await updateProfile(credential.user, { displayName: trimmedName })
+  }
+  await sendEmailVerification(credential.user)
+  return credential.user
+}
+
+export async function signInWithEmail(input: {
+  email: string
+  password: string
+}): Promise<User> {
+  const auth = getFirebaseAuth()
+  if (!auth) {
+    throw new Error('Firebase is not configured. Fill in frontend/.env first.')
+  }
+  const credential = await signInWithEmailAndPassword(
+    auth,
+    input.email.trim(),
+    input.password,
+  )
+  return credential.user
+}
+
+export async function resendVerificationEmail(): Promise<void> {
+  const auth = getFirebaseAuth()
+  if (!auth?.currentUser) {
+    throw new Error('No signed-in user found.')
+  }
+  await sendEmailVerification(auth.currentUser)
+}
+
+export async function reloadCurrentUser(): Promise<User | null> {
+  const auth = getFirebaseAuth()
+  if (!auth?.currentUser) return null
+  await auth.currentUser.reload()
+  return auth.currentUser
 }
 
 export async function getAuthIdToken(): Promise<string | null> {
@@ -771,6 +828,29 @@ export async function updateCompetitionDeadline(input: {
   const payload = (await response.json().catch(() => ({}))) as { error?: string }
   if (!response.ok) {
     throw new Error(payload.error || `Failed to update deadline (${response.status}).`)
+  }
+}
+
+export async function deleteCompetitionEvent(competitionId: string): Promise<void> {
+  const idToken = await getAuthIdToken()
+  if (!idToken) {
+    throw new Error('Please sign in before deleting an event.')
+  }
+
+  const apiBase = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
+  const response = await fetch(
+    `${apiBase}/api/competitions/${encodeURIComponent(competitionId)}`,
+    {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+      },
+    },
+  )
+
+  const payload = (await response.json().catch(() => ({}))) as { error?: string }
+  if (!response.ok) {
+    throw new Error(payload.error || `Failed to delete competition (${response.status}).`)
   }
 }
 
