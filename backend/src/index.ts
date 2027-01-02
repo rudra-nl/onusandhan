@@ -14,6 +14,7 @@ import {
   upsertUserRole,
   verifyAdminOrOwnerCaller,
   verifyModeratorCaller,
+  verifyOwnerCaller,
 } from './firebaseAdmin.js'
 import {
   assertNoExistingSubmission,
@@ -148,9 +149,9 @@ app.patch('/api/competitions/:id/deadline', async (req, res, next) => {
 
 app.delete('/api/competitions/:id', async (req, res, next) => {
   try {
-    await verifyAdminOrOwnerCaller(req.headers.authorization)
+    await verifyOwnerCaller(req.headers.authorization)
     const result = await deleteCompetitionInFirestore(req.params.id)
-    res.json({ ok: true, ...result })
+    res.status(200).json({ ok: true, ...result })
   } catch (error) {
     next(error)
   }

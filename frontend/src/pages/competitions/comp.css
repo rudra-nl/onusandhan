@@ -568,6 +568,13 @@
   cursor: default;
 }
 
+.comp-card-upcoming:hover,
+.comp-card-upcoming:focus-visible {
+  transform: none;
+  box-shadow: none;
+  outline: none;
+}
+
 .comp-upcoming-hint {
   display: inline-block;
   margin-top: 8px;
@@ -581,14 +588,14 @@
   top: 10px;
   left: 10px;
   z-index: 3;
-  min-width: 26px;
-  height: 26px;
-  padding: 0 9px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border: none;
-  border-radius: 999px;
+  border-radius: 9999px;
   background-color: #dc2626;
   color: #ffffff;
-  font-size: 1rem;
+  font-size: 1.05rem;
   font-weight: 800;
   line-height: 1;
   display: inline-flex;
@@ -597,6 +604,11 @@
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
   transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.comp-delete-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .comp-delete-btn:hover {

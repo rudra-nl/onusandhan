@@ -67,6 +67,18 @@ function formatDisplayDate(dateStr: string): string {
   })
 }
 
+function getComputedCompetitionStatus(
+  comp: Competition,
+  now: number,
+): 'Live' | 'Upcoming' | 'Past' {
+  const startMs = comp.startTimestampMs || parseDateMs(comp.startDate, false)
+  const endMs = comp.endTimestampMs || parseDateMs(comp.endDate, true)
+  if (endMs > 0 && now > endMs) {
+    return 'Past'
+  }
+  return startMs <= now && (endMs === 0 || now <= endMs) ? 'Live' : 'Upcoming'
+}
+
 const upcomingAndLiveCompetitions: Competition[] = [
   {
     id: 1,
@@ -195,7 +207,7 @@ function useVisibleLiveCards(): number {
 }
 
 function Competitions() {
-  const { user, canModerate: isModerator } = useAuthRole()
+  const { user, isOwner, canModerate: isModerator } = useAuthRole()
   const [startIndex, setStartIndex] = useState(0)
   const [selectedCompetition, setSelectedCompetition] = useState<Competition | null>(null)
   const [name, setName] = useState('')
@@ -210,6 +222,7 @@ function Competitions() {
   const [contestCounts, setContestCounts] = useState<Record<string, number>>({})
   const [dynamicCompetitions, setDynamicCompetitions] = useState<Competition[]>([])
   const [hiddenStaticIds, setHiddenStaticIds] = useState<Set<string>>(() => new Set())
+  const [deletingEventId, setDeletingEventId] = useState<string | number | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   const [showCreateModal, setShowCreateModal] = useState(false)
@@ -296,13 +309,11 @@ function Competitions() {
   const pastCompetitionsList: Competition[] = []
 
   for (const comp of allCompetitions) {
-    const startMs = comp.startTimestampMs || parseDateMs(comp.startDate, false)
-    const endMs = comp.endTimestampMs || parseDateMs(comp.endDate, true)
-    if (endMs > 0 && nowMs > endMs) {
+    const computedStatus = getComputedCompetitionStatus(comp, nowMs)
+    if (computedStatus === 'Past') {
       pastCompetitionsList.push({ ...comp, status: 'Past' })
     } else {
-      const liveOrUpcoming: 'Live' | 'Upcoming' = startMs <= nowMs ? 'Live' : 'Upcoming'
-      activeUpcomingAndLive.push({ ...comp, status: liveOrUpcoming })
+      activeUpcomingAndLive.push({ ...comp, status: computedStatus })
     }
   }
 
@@ -552,14 +563,22 @@ function Competitions() {
   }
 
   const handleDeleteCompetition = async (comp: Competition) => {
-    if (!isModerator) return
-    const confirmed = window.confirm(`Delete "${comp.title}"? This cannot be undone.`)
+    if (!isOwner || comp.status === 'Past' || deletingEventId !== null) return
+    const confirmed = window.confirm(
+      `Delete "${comp.title}"? This will permanently remove the event and all associated submissions/files.`,
+    )
     if (!confirmed) return
 
+    setDeletingEventId(comp.id)
     try {
       if (typeof comp.id === 'string') {
         await deleteCompetitionEvent(comp.id)
         setDynamicCompetitions((prev) => prev.filter((item) => item.id !== comp.id))
+        setSubmittedCompetitionIds((prev) => {
+          const next = new Set(prev)
+          next.delete(comp.id as string)
+          return next
+        })
       } else {
         setHiddenStaticIds((prev) => new Set(prev).add(String(comp.id)))
       }
@@ -569,11 +588,14 @@ function Competitions() {
         type: 'error',
         message: error instanceof Error ? error.message : 'Failed to delete event.',
       })
+    } finally {
+      setDeletingEventId(null)
     }
   }
 
   const openCompetitionModal = (comp: Competition) => {
-    if (comp.status !== 'Live') {
+    const liveStatus = getComputedCompetitionStatus(comp, nowMs)
+    if (liveStatus !== 'Live') {
       return
     }
     if (isFirebaseConfigured() && !user) {
@@ -797,18 +819,19 @@ function Competitions() {
                     }
                   >
                     <div className='comp-card-image'>
-                      {isModerator && (
+                      {isOwner && (
                         <button
                           type='button'
                           className='comp-delete-btn'
                           aria-label={`Delete ${comp.title}`}
                           title={`Delete ${comp.title}`}
+                          disabled={deletingEventId === comp.id}
                           onClick={(event) => {
                             event.stopPropagation()
                             void handleDeleteCompetition(comp)
                           }}
                         >
-                          -
+                          {deletingEventId === comp.id ? '…' : '-'}
                         </button>
                       )}
                       {comp.imageFileKey ? (
@@ -839,18 +862,36 @@ function Competitions() {
                       ) : (
                         <span className='comp-upcoming-hint'>Opens on {comp.startDate}</span>
                       )}
-                      {isModerator && typeof comp.id === 'string' && (
+                      {isModerator && (isLive || typeof comp.id === 'string') && (
                         <div
                           className='comp-moderate-actions'
+                          style={{ gap: '8px', flexWrap: 'wrap' }}
                           onClick={(event) => event.stopPropagation()}
                         >
-                          <button
-                            type='button'
-                            className='comp-moderate-btn'
-                            onClick={() => openEditDeadlineModal(comp)}
-                          >
-                            Edit Deadline
-                          </button>
+                          {isLive && (
+                            <button
+                              type='button'
+                              className='comp-moderate-btn'
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                void openModerationModal(comp)
+                              }}
+                            >
+                              Moderate
+                            </button>
+                          )}
+                          {typeof comp.id === 'string' && (
+                            <button
+                              type='button'
+                              className='comp-moderate-btn'
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                openEditDeadlineModal(comp)
+                              }}
+                            >
+                              Edit Deadline
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -882,20 +923,6 @@ function Competitions() {
           {pastCompetitionsList.map((comp) => (
             <div className='comp-card' key={comp.id}>
               <div className='comp-card-image'>
-                {isModerator && (
-                  <button
-                    type='button'
-                    className='comp-delete-btn'
-                    aria-label={`Delete ${comp.title}`}
-                    title={`Delete ${comp.title}`}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      void handleDeleteCompetition(comp)
-                    }}
-                  >
-                    -
-                  </button>
-                )}
                 {comp.imageFileKey ? (
                   <SignedFileViewer
                     fileKey={comp.imageFileKey}
@@ -961,7 +988,8 @@ function Competitions() {
         </div>
       </section>
 
-      {selectedCompetition && selectedCompetition.status === 'Live' && (
+      {selectedCompetition &&
+        getComputedCompetitionStatus(selectedCompetition, nowMs) === 'Live' && (
         <div className='comp-modal-overlay' onClick={closeModal}>
           <div
             className='comp-modal'

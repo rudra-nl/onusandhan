@@ -1,4 +1,4 @@
-import { ConfigError, ValidationError } from './b2.js'
+import { ConfigError, deleteB2Objects, ValidationError } from './b2.js'
 import {
   AuthError,
   getFirebaseProjectId,
@@ -255,7 +255,40 @@ export async function updateCompetitionDeadlineInFirestore(input: {
   })
 }
 
-export async function deleteCompetitionInFirestore(competitionId: unknown): Promise<{ id: string }> {
+export async function verifyOwnerCaller(
+  authHeader: string | undefined,
+): Promise<{ uid: string; email?: string }> {
+  const { uid, email } = await verifyFirebaseIdToken(authHeader)
+
+  if (isOwnerIdentity(uid, email)) {
+    return { uid, email }
+  }
+
+  try {
+    const { db } = await getAdminFirestore()
+    const snap = await db.collection('roles').doc(uid).get()
+    const role = snap.exists ? String(snap.data()?.role ?? '').trim().toLowerCase() : ''
+    if (role === 'owner') {
+      return { uid, email }
+    }
+  } catch (error) {
+    if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()) {
+      throw new ConfigError(
+        'FIREBASE_ADMIN_MISSING_ENV',
+        'Firebase Admin credentials are not configured on the server. Set FIREBASE_SERVICE_ACCOUNT_JSON or OWNER_UID.',
+      )
+    }
+    throw error
+  }
+
+  throw new AuthError(403, 'Forbidden: only the owner can perform this action.')
+}
+
+export async function deleteCompetitionInFirestore(competitionId: unknown): Promise<{
+  id: string
+  deletedSubmissions: number
+  deletedFiles: number
+}> {
   if (typeof competitionId !== 'string' || !competitionId.trim()) {
     throw new ValidationError('Competition ID is required.')
   }
@@ -269,6 +302,54 @@ export async function deleteCompetitionInFirestore(competitionId: unknown): Prom
     }
     throw err
   })
-  await db.collection('competitions').doc(cleanId).delete()
-  return { id: cleanId }
+
+  const eventRef = db.collection('competitions').doc(cleanId)
+  const eventSnap = await eventRef.get()
+  if (!eventSnap.exists) {
+    throw new ValidationError('Competition event not found.')
+  }
+
+  const eventData = eventSnap.data() ?? {}
+  const endTimestampMs = Number(eventData.endTimestampMs ?? 0)
+  if (Number.isFinite(endTimestampMs) && endTimestampMs > 0 && Date.now() > endTimestampMs) {
+    throw new ValidationError('Past competitions cannot be deleted.')
+  }
+
+  const submissionsSnap = await db
+    .collection('submissions')
+    .where('competitionId', '==', cleanId)
+    .get()
+
+  const b2Keys: string[] = []
+  if (typeof eventData.imageFileKey === 'string' && eventData.imageFileKey.trim()) {
+    b2Keys.push(eventData.imageFileKey.trim())
+  }
+  for (const subDoc of submissionsSnap.docs) {
+    const subData = subDoc.data()
+    if (typeof subData.fileKey === 'string' && subData.fileKey.trim()) {
+      b2Keys.push(subData.fileKey.trim())
+    }
+  }
+
+  const deletedFiles = await deleteB2Objects(b2Keys)
+
+  const refsToDelete = [
+    ...submissionsSnap.docs.map((d) => d.ref),
+    db.collection('contestStats').doc(cleanId),
+    eventRef,
+  ]
+
+  for (let i = 0; i < refsToDelete.length; i += 450) {
+    const batch = db.batch()
+    for (const ref of refsToDelete.slice(i, i + 450)) {
+      batch.delete(ref)
+    }
+    await batch.commit()
+  }
+
+  return {
+    id: cleanId,
+    deletedSubmissions: submissionsSnap.size,
+    deletedFiles,
+  }
 }

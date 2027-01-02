@@ -1,4 +1,9 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import {
+  DeleteObjectsCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 
 export const ALLOWED_MIME_TYPES = new Set([
@@ -218,4 +223,33 @@ export async function createPresignedReadUrl(
   })
 
   return { url, expiresIn: READ_URL_EXPIRES_IN_SECONDS }
+}
+
+export async function deleteB2Objects(keys: string[]): Promise<number> {
+  const uniqueKeys = Array.from(
+    new Set(keys.map((k) => k.trim()).filter((k) => k.length > 0)),
+  )
+  if (uniqueKeys.length === 0) {
+    return 0
+  }
+
+  const config = getB2Config()
+  const client = getS3Client(config)
+  let deletedCount = 0
+
+  for (let i = 0; i < uniqueKeys.length; i += 1000) {
+    const batch = uniqueKeys.slice(i, i + 1000)
+    await client.send(
+      new DeleteObjectsCommand({
+        Bucket: config.bucket,
+        Delete: {
+          Objects: batch.map((Key) => ({ Key })),
+          Quiet: true,
+        },
+      }),
+    )
+    deletedCount += batch.length
+  }
+
+  return deletedCount
 }
