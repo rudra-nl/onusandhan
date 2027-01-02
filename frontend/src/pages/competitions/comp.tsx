@@ -543,8 +543,8 @@ function Competitions() {
       Year: item.year || '',
     }))
 
-    const worksheet = XLSX.utils.json_to_sheet(rows)
     const headers = ['SL No.', 'Name', 'Email', 'College', 'Stream', 'Year'] as const
+    const worksheet = XLSX.utils.json_to_sheet(rows, { header: [...headers] })
     worksheet['!cols'] = headers.map((header) => {
       const maxCellLen = rows.reduce((max, row) => {
         const val = String(row[header] ?? '')

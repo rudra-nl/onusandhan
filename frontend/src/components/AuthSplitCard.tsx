@@ -115,6 +115,9 @@ export function AuthSplitCard({ unverifiedUser, onVerified }: AuthSplitCardProps
       .catch((err: unknown) => {
         const code =
           err && typeof err === 'object' && 'code' in err ? String(err.code) : ''
+        const message = err instanceof Error ? err.message : String(err)
+        console.error('Google Sign-In error:', { code, message })
+
         if (
           code === 'auth/popup-blocked' ||
           code === 'auth/operation-not-supported-in-this-environment'
@@ -124,13 +127,19 @@ export function AuthSplitCard({ unverifiedUser, onVerified }: AuthSplitCardProps
           )
           return
         }
+        if (code === 'auth/unauthorized-domain') {
+          setError(
+            `Unauthorized domain (${window.location.hostname}). Add this domain in Firebase Console -> Authentication -> Settings -> Authorized domains.`,
+          )
+          return
+        }
         if (
           code === 'auth/popup-closed-by-user' ||
           code === 'auth/cancelled-popup-request'
         ) {
           return
         }
-        setError(err instanceof Error ? err.message : 'Google Sign-In failed.')
+        setError(message || 'Google Sign-In failed.')
       })
       .finally(() => {
         setSubmitting(false)
