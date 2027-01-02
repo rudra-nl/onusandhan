@@ -10,6 +10,7 @@ import {
   createCompetitionInFirestore,
   deleteCompetitionInFirestore,
   deleteUserRole,
+  getEnrichedCompetitionSubmissions,
   updateCompetitionDeadlineInFirestore,
   upsertUserRole,
   verifyAdminOrOwnerCaller,
@@ -152,6 +153,16 @@ app.delete('/api/competitions/:id', async (req, res, next) => {
     await verifyOwnerCaller(req.headers.authorization)
     const result = await deleteCompetitionInFirestore(req.params.id)
     res.status(200).json({ ok: true, ...result })
+  } catch (error) {
+    next(error)
+  }
+})
+
+app.get('/api/competitions/:id/submissions', async (req, res, next) => {
+  try {
+    await verifyAdminOrOwnerCaller(req.headers.authorization)
+    const submissions = await getEnrichedCompetitionSubmissions(req.params.id)
+    res.json({ submissions })
   } catch (error) {
     next(error)
   }

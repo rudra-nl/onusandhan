@@ -37,6 +37,7 @@ const emptyProfile: UserProfileData = {
   bio: '',
   college: '',
   stream: '',
+  year: '',
   email: '',
 }
 
@@ -55,6 +56,7 @@ function Account() {
   const [draftName, setDraftName] = useState('')
   const [draftCollege, setDraftCollege] = useState('')
   const [draftStream, setDraftStream] = useState('')
+  const [draftYear, setDraftYear] = useState('')
   const [savingDetails, setSavingDetails] = useState(false)
   const [detailsError, setDetailsError] = useState<string | null>(null)
 
@@ -185,6 +187,7 @@ function Account() {
     setDraftName(activeProfile.displayName)
     setDraftCollege(activeProfile.college)
     setDraftStream(activeProfile.stream)
+    setDraftYear(activeProfile.year)
     setDetailsError(null)
     setIsEditingDetails(true)
   }
@@ -198,10 +201,12 @@ function Account() {
       const nextName = draftName.trim()
       const nextCollege = draftCollege.trim()
       const nextStream = draftStream.trim()
+      const nextYear = draftYear.trim()
       await updatePersonalDetails(user.uid, {
         displayName: nextName,
         college: nextCollege,
         stream: nextStream,
+        year: nextYear,
         email: activeProfile.email || user.email || '',
       })
       setProfile((prev) => ({
@@ -209,6 +214,7 @@ function Account() {
         displayName: nextName,
         college: nextCollege,
         stream: nextStream,
+        year: nextYear,
         email: prev.email || user.email || '',
       }))
       setIsEditingDetails(false)
@@ -385,6 +391,18 @@ function Account() {
                     </td>
                   </tr>
                   <tr>
+                    <td>YEAR</td>
+                    <td>
+                      <input
+                        type='text'
+                        className='acc-details-input'
+                        value={draftYear}
+                        onChange={(e) => setDraftYear(e.target.value)}
+                        placeholder='e.g. 1st Year, 2nd Year, 3rd Year, 4th Year'
+                      />
+                    </td>
+                  </tr>
+                  <tr>
                     <td>E-MAIL</td>
                     <td>{activeProfile.email || user?.email || '—'}</td>
                   </tr>
@@ -432,6 +450,10 @@ function Account() {
                 <tr>
                   <td>STREAM</td>
                   <td>{activeProfile.stream || '—'}</td>
+                </tr>
+                <tr>
+                  <td>YEAR</td>
+                  <td>{activeProfile.year || '—'}</td>
                 </tr>
                 <tr>
                   <td>E-MAIL</td>

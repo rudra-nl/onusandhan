@@ -353,3 +353,160 @@ export async function deleteCompetitionInFirestore(competitionId: unknown): Prom
     deletedFiles,
   }
 }
+
+async function lookupAuthUsersByUid(
+  uids: string[],
+): Promise<Map<string, { email?: string; displayName?: string }>> {
+  const result = new Map<string, { email?: string; displayName?: string }>()
+  if (uids.length === 0) return result
+
+  try {
+    const { getApp } = await import('firebase-admin/app')
+    const app = getApp()
+    const tokenRes = await app.options.credential?.getAccessToken()
+    const accessToken = tokenRes?.access_token
+    if (!accessToken) return result
+
+    const projectId = getFirebaseProjectId()
+    const url = `https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(
+      projectId,
+    )}/accounts:lookup`
+
+    for (let i = 0; i < uids.length; i += 100) {
+      const batch = uids.slice(i, i + 100)
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ localId: batch }),
+      })
+      if (!res.ok) continue
+      const payload = (await res.json()) as {
+        users?: Array<{ localId?: string; email?: string; displayName?: string }>
+      }
+      for (const u of payload.users ?? []) {
+        if (u.localId) {
+          result.set(u.localId, {
+            email: u.email?.trim() || undefined,
+            displayName: u.displayName?.trim() || undefined,
+          })
+        }
+      }
+    }
+  } catch {
+    // non-fatal fallback
+  }
+
+  return result
+}
+
+export async function getEnrichedCompetitionSubmissions(competitionId: unknown) {
+  if (typeof competitionId !== 'string' || !competitionId.trim()) {
+    throw new ValidationError('Competition ID is required.')
+  }
+  const cleanId = competitionId.trim()
+  const { db } = await getAdminFirestore().catch((err: unknown) => {
+    if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()) {
+      throw new ConfigError(
+        'FIREBASE_ADMIN_MISSING_ENV',
+        'Firebase Admin credentials are not configured on the server. Set FIREBASE_SERVICE_ACCOUNT_JSON.',
+      )
+    }
+    throw err
+  })
+
+  const snap = await db
+    .collection('submissions')
+    .where('competitionId', '==', cleanId)
+    .get()
+
+  const docs = snap.docs
+    .map((d) => ({ id: d.id, data: d.data() }))
+    .sort((a, b) => {
+      const aSec = a.data.createdAt?.seconds ?? 0
+      const bSec = b.data.createdAt?.seconds ?? 0
+      return aSec - bSec
+    })
+
+  const uids = Array.from(
+    new Set(
+      docs
+        .map((d) => String(d.data.userId ?? '').trim())
+        .filter(Boolean),
+    ),
+  )
+
+  const profileMap = new Map<
+    string,
+    { email?: string; displayName?: string; college?: string; stream?: string; year?: string }
+  >()
+  if (uids.length > 0) {
+    const profileRefs = uids.map((uid) => db.collection('users').doc(uid))
+    const profileSnaps = await db.getAll(...profileRefs)
+    for (const pSnap of profileSnaps) {
+      if (pSnap.exists) {
+        const pData = pSnap.data() ?? {}
+        profileMap.set(pSnap.id, {
+          email: pData.email ? String(pData.email).trim() : undefined,
+          displayName: pData.displayName ? String(pData.displayName).trim() : undefined,
+          college: pData.college ? String(pData.college).trim() : undefined,
+          stream: pData.stream ? String(pData.stream).trim() : undefined,
+          year: pData.year ? String(pData.year).trim() : undefined,
+        })
+      }
+    }
+  }
+
+  const uidsMissingEmail = uids.filter((uid) => !profileMap.get(uid)?.email)
+  const authMap = await lookupAuthUsersByUid(uidsMissingEmail)
+
+  return docs.map(({ id, data }) => {
+    const userId = String(data.userId ?? '').trim()
+    const prof = profileMap.get(userId)
+    const authUser = authMap.get(userId)
+
+    const email =
+      String(data.email || data.accountEmail || '').trim() ||
+      prof?.email ||
+      authUser?.email ||
+      ''
+    const accountDisplayName =
+      String(data.accountDisplayName || '').trim() ||
+      prof?.displayName ||
+      authUser?.displayName ||
+      ''
+    const participantName =
+      String(data.participantName || data.name || '').trim() ||
+      accountDisplayName ||
+      email ||
+      'Unknown Participant'
+    const college = String(data.college ?? '').trim() || prof?.college || ''
+    const stream = String(data.stream ?? '').trim() || prof?.stream || ''
+    const year = String(data.year ?? '').trim() || prof?.year || ''
+
+    return {
+      id,
+      userId,
+      competitionId: String(data.competitionId ?? ''),
+      competitionTitle: String(data.competitionTitle ?? ''),
+      name: participantName,
+      participantName,
+      email,
+      accountDisplayName,
+      accountEmail: email,
+      college,
+      stream,
+      year,
+      phone: String(data.phone ?? ''),
+      fileKey: String(data.fileKey ?? ''),
+      fileName: String(data.fileName ?? ''),
+      contentType: String(data.contentType ?? ''),
+      fileSize: Number(data.size ?? data.fileSize ?? 0),
+      status: (data.status as 'pending' | 'approved' | 'rejected') ?? 'pending',
+      reviewedBy: data.reviewedBy ? String(data.reviewedBy) : undefined,
+      createdAtLabel: '',
+    }
+  })
+}

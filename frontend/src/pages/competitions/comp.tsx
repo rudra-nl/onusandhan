@@ -1,4 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type CSSProperties, type SubmitEvent } from 'react'
+import { Link } from 'react-router-dom'
+import * as XLSX from 'xlsx'
 import './comp.css'
 import { SignedFileViewer } from '../../components/SignedFileViewer'
 import { useAuthRole } from '../../hooks/useAuthRole'
@@ -8,6 +10,8 @@ import {
   getCompetitionsFromFirestore,
   getCompetitionSubmissionsForModeration,
   getContestSubmissionCounts,
+  getMissingProfileFields,
+  getUserProfile,
   getUserSubmissions,
   hasExistingSubmission,
   isFirebaseConfigured,
@@ -16,6 +20,7 @@ import {
   signInWithGoogle,
   updateCompetitionDeadline,
   type CompetitionSubmissionRecord,
+  type UserProfileData,
 } from '../../lib/firebase'
 import {
   formatUploadError,
@@ -132,6 +137,9 @@ function Competitions() {
   const [modLoading, setModLoading] = useState(false)
   const [modSaving, setModSaving] = useState(false)
   const [modError, setModError] = useState<string | null>(null)
+  const [showApprovedListModal, setShowApprovedListModal] = useState(false)
+  const [userProfile, setUserProfile] = useState<UserProfileData | null>(null)
+  const [profileLoaded, setProfileLoaded] = useState(false)
   const visibleLiveCards = useVisibleLiveCards()
 
   const loadCompetitions = async () => {
@@ -198,15 +206,34 @@ function Competitions() {
     if (!user) {
       return
     }
+    let active = true
+    void getUserProfile(user.uid)
+      .then((loaded) => {
+        if (active) {
+          setUserProfile(loaded)
+          setProfileLoaded(true)
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setUserProfile(null)
+          setProfileLoaded(true)
+        }
+      })
     getUserSubmissions(user.uid)
       .then((records) => {
-        setSubmittedCompetitionIds(
-          new Set(records.map((rec) => String(rec.competitionId))),
-        )
+        if (active) {
+          setSubmittedCompetitionIds(
+            new Set(records.map((rec) => String(rec.competitionId))),
+          )
+        }
       })
       .catch(() => {
         // ignore if Firestore rules or indexes are not yet deployed
       })
+    return () => {
+      active = false
+    }
   }, [user])
 
   const activeUpcomingAndLive: Competition[] = []
@@ -492,6 +519,47 @@ function Competitions() {
     }
   }
 
+  const missingProfileFields =
+    user && profileLoaded ? getMissingProfileFields(userProfile) : []
+
+  const handleDownloadApprovedExcel = (
+    eventTitle: string,
+    approvedRows: CompetitionSubmissionRecord[],
+  ) => {
+    if (!isOwner || approvedRows.length === 0) return
+
+    const rows = approvedRows.map((item, idx) => ({
+      'SL No.': idx + 1,
+      Name: item.participantName || item.name || '',
+      Email: item.email || item.accountEmail || '',
+      College: item.college || '',
+      Stream: item.stream || '',
+      Year: item.year || '',
+    }))
+
+    const worksheet = XLSX.utils.json_to_sheet(rows)
+    const headers = ['SL No.', 'Name', 'Email', 'College', 'Stream', 'Year'] as const
+    worksheet['!cols'] = headers.map((header) => {
+      const maxCellLen = rows.reduce((max, row) => {
+        const val = String(row[header] ?? '')
+        return Math.max(max, val.length)
+      }, header.length)
+      return { wch: Math.min(48, maxCellLen + 3) }
+    })
+
+    const workbook = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Approved List')
+
+    const slug =
+      eventTitle
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'competition'
+
+    XLSX.writeFile(workbook, `${slug}-approved-list.xlsx`)
+  }
+
   const openCompetitionModal = (comp: Competition) => {
     const liveStatus = getComputedCompetitionStatus(comp, nowMs)
     if (liveStatus !== 'Live') {
@@ -500,6 +568,13 @@ function Competitions() {
     if (isFirebaseConfigured() && !user) {
       setAuthNotice('Please sign in with Google before submitting an entry.')
       void handleGoogleSignIn()
+      return
+    }
+    if (isFirebaseConfigured() && user && missingProfileFields.length > 0) {
+      setToast({
+        type: 'error',
+        message: `Complete your profile (${missingProfileFields.join(', ')}) on /account before participating.`,
+      })
       return
     }
     setSelectedCompetition(comp)
@@ -519,6 +594,13 @@ function Competitions() {
 
     if (isFirebaseConfigured() && !user) {
       setUploadError('Please sign in with Google before submitting.')
+      return
+    }
+
+    if (isFirebaseConfigured() && user && missingProfileFields.length > 0) {
+      setUploadError(
+        `Complete your profile (${missingProfileFields.join(', ')}) before participating.`,
+      )
       return
     }
 
@@ -566,6 +648,9 @@ function Competitions() {
           competitionTitle: selectedCompetition.title,
           name: name.trim(),
           phone: phone.trim(),
+          college: userProfile?.college,
+          stream: userProfile?.stream,
+          year: userProfile?.year,
           fileKey: key,
           fileName: photograph.name,
           contentType: photograph.type,
@@ -632,7 +717,17 @@ function Competitions() {
           >
             &times;
           </button>
-        </div>
+          {isFirebaseConfigured() && user && profileLoaded && missingProfileFields.length > 0 && (
+          <div className='comp-profile-gate'>
+            <p className='comp-file-error' role='alert'>
+              Complete your profile ({missingProfileFields.join(', ')}) before participating.
+            </p>
+            <Link to='/account' className='comp-moderate-btn' style={{ textDecoration: 'none' }}>
+              Complete Profile on Account
+            </Link>
+          </div>
+        )}
+      </div>
       )}
       <div className='comp-banner'>
         <h1><u>Participate Now !</u></h1>
@@ -1069,62 +1164,182 @@ function Competitions() {
               {!modLoading && !modError && modSubmissions.length === 0 && (
                 <p>No submissions found for this competition.</p>
               )}
-              {!modLoading && modSubmissions[modIndex] && (
-                <div className='comp-mod-preview'>
-                  <SignedFileViewer
-                    fileKey={modSubmissions[modIndex].fileKey}
-                    contentType={modSubmissions[modIndex].contentType}
-                    fileName={modSubmissions[modIndex].fileName}
-                  />
-                </div>
-              )}
+              {!modLoading && modSubmissions[modIndex] && (() => {
+                const sub = modSubmissions[modIndex]
+                const subMissingFields = getMissingProfileFields({
+                  displayName: sub.participantName || sub.name || sub.accountDisplayName || '',
+                  college: sub.college ?? '',
+                  stream: sub.stream ?? '',
+                  year: sub.year ?? '',
+                })
+                return (
+                  <>
+                    <div className='comp-mod-preview'>
+                      <SignedFileViewer
+                        fileKey={sub.fileKey}
+                        contentType={sub.contentType}
+                        fileName={sub.fileName}
+                      />
+                    </div>
+                    {subMissingFields.length > 0 && (
+                      <p className='comp-file-error' role='alert' style={{ marginTop: '10px' }}>
+                        Cannot approve: participant is missing profile fields (
+                        {subMissingFields.join(', ')}).
+                      </p>
+                    )}
+                  </>
+                )
+              })()}
             </div>
 
-            {!modLoading && modSubmissions[modIndex] && (
-              <div className='comp-mod-controls'>
-                <div className='comp-mod-nav'>
-                  <button
-                    type='button'
-                    className='comp-nav-btn'
-                    aria-label='Previous submission'
-                    disabled={modIndex === 0 || modSaving}
-                    onClick={() => setModIndex((prev) => Math.max(0, prev - 1))}
-                  >
-                    &lt;
-                  </button>
-                  <button
-                    type='button'
-                    className='comp-nav-btn'
-                    aria-label='Next submission'
-                    disabled={modIndex >= modSubmissions.length - 1 || modSaving}
-                    onClick={() =>
-                      setModIndex((prev) => Math.min(modSubmissions.length - 1, prev + 1))
-                    }
-                  >
-                    &gt;
-                  </button>
-                </div>
+            {!modLoading && modSubmissions[modIndex] && (() => {
+              const sub = modSubmissions[modIndex]
+              const subMissingFields = getMissingProfileFields({
+                displayName: sub.participantName || sub.name || sub.accountDisplayName || '',
+                college: sub.college ?? '',
+                stream: sub.stream ?? '',
+                year: sub.year ?? '',
+              })
+              const allModerated =
+                modSubmissions.length > 0 &&
+                modSubmissions.every(
+                  (item) => item.status === 'approved' || item.status === 'rejected',
+                )
 
-                <div className='comp-mod-decisions'>
-                  <button
-                    type='button'
-                    className='comp-mod-approve-btn'
-                    disabled={modSaving}
-                    onClick={() => void handleModerateDecision('approved')}
-                  >
-                    Approved
-                  </button>
-                  <button
-                    type='button'
-                    className='comp-mod-reject-btn'
-                    disabled={modSaving}
-                    onClick={() => void handleModerateDecision('rejected')}
-                  >
-                    Not Approved
-                  </button>
+              return (
+                <div className='comp-mod-controls'>
+                  <div className='comp-mod-nav'>
+                    <button
+                      type='button'
+                      className='comp-nav-btn'
+                      aria-label='Previous submission'
+                      disabled={modIndex === 0 || modSaving}
+                      onClick={() => setModIndex((prev) => Math.max(0, prev - 1))}
+                    >
+                      &lt;
+                    </button>
+                    <button
+                      type='button'
+                      className='comp-nav-btn'
+                      aria-label='Next submission'
+                      disabled={modIndex >= modSubmissions.length - 1 || modSaving}
+                      onClick={() =>
+                        setModIndex((prev) => Math.min(modSubmissions.length - 1, prev + 1))
+                      }
+                    >
+                      &gt;
+                    </button>
+                    <button
+                      type='button'
+                      className='comp-approved-list-btn'
+                      disabled={!allModerated || modSaving}
+                      onClick={() => setShowApprovedListModal(true)}
+                    >
+                      Approved List
+                    </button>
+                  </div>
+
+                  <div className='comp-mod-decisions'>
+                    <button
+                      type='button'
+                      className='comp-mod-approve-btn'
+                      disabled={modSaving || subMissingFields.length > 0}
+                      onClick={() => void handleModerateDecision('approved')}
+                    >
+                      Approved
+                    </button>
+                    <button
+                      type='button'
+                      className='comp-mod-reject-btn'
+                      disabled={modSaving}
+                      onClick={() => void handleModerateDecision('rejected')}
+                    >
+                      Not Approved
+                    </button>
+                  </div>
                 </div>
+              )
+            })()}
+          </div>
+        </div>
+      )}
+
+      {showApprovedListModal && moderatingComp && (
+        <div className='comp-modal-overlay' onClick={() => setShowApprovedListModal(false)}>
+          <div
+            className='comp-modal comp-mod-modal'
+            role='dialog'
+            aria-modal='true'
+            aria-labelledby='comp-approved-list-title'
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className='comp-modal-accent' />
+            <div className='comp-modal-header'>
+              <div className='comp-modal-title-group'>
+                <h2 id='comp-approved-list-title'>
+                  Approved List: {moderatingComp.title}
+                </h2>
               </div>
-            )}
+              <button
+                type='button'
+                className='comp-modal-close'
+                aria-label='Close approved list'
+                onClick={() => setShowApprovedListModal(false)}
+              >
+                <span className='comp-close-plus'>+</span>
+              </button>
+            </div>
+            <div className='comp-approved-table-wrap'>
+              {(() => {
+                const approved = modSubmissions.filter((s) => s.status === 'approved')
+                return (
+                  <>
+                    {approved.length === 0 ? (
+                      <p>No submissions were approved for this competition.</p>
+                    ) : (
+                      <table className='comp-approved-table'>
+                        <thead>
+                          <tr>
+                            <th>SL No.</th>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>College</th>
+                            <th>Stream</th>
+                            <th>Year</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {approved.map((item, idx) => (
+                            <tr key={item.id}>
+                              <td>{idx + 1}</td>
+                              <td>{item.participantName || item.name || '—'}</td>
+                              <td>{item.email || item.accountEmail || '—'}</td>
+                              <td>{item.college || '—'}</td>
+                              <td>{item.stream || '—'}</td>
+                              <td>{item.year || '—'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                    {isOwner && (
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '14px' }}>
+                        <button
+                          type='button'
+                          className='comp-approved-list-btn'
+                          disabled={approved.length === 0}
+                          onClick={() =>
+                            handleDownloadApprovedExcel(moderatingComp.title, approved)
+                          }
+                        >
+                          Download Excel (.xlsx)
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )
+              })()}
+            </div>
           </div>
         </div>
       )}

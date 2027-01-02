@@ -237,11 +237,23 @@ export interface UserProfileData {
   bio: string
   college: string
   stream: string
+  year: string
   email: string
   avatarFileKey?: string
   avatarContentType?: string
   headerFileKey?: string
   headerContentType?: string
+}
+
+export function getMissingProfileFields(
+  profile: Partial<UserProfileData> | null | undefined,
+): string[] {
+  const missing: string[] = []
+  if (!profile?.displayName?.trim()) missing.push('Name')
+  if (!profile?.college?.trim()) missing.push('College')
+  if (!profile?.stream?.trim()) missing.push('Stream')
+  if (!profile?.year?.trim()) missing.push('Year')
+  return missing
 }
 
 export async function getUserProfile(uid: string): Promise<UserProfileData | null> {
@@ -255,6 +267,7 @@ export async function getUserProfile(uid: string): Promise<UserProfileData | nul
     bio: String(data.bio ?? ''),
     college: String(data.college ?? ''),
     stream: String(data.stream ?? ''),
+    year: String(data.year ?? ''),
     email: String(data.email ?? ''),
     avatarFileKey: data.avatarFileKey ? String(data.avatarFileKey) : undefined,
     avatarContentType: data.avatarContentType ? String(data.avatarContentType) : undefined,
@@ -265,7 +278,7 @@ export async function getUserProfile(uid: string): Promise<UserProfileData | nul
 
 export async function updatePersonalDetails(
   uid: string,
-  input: { displayName: string; college: string; stream: string; email?: string },
+  input: { displayName: string; college: string; stream: string; year: string; email?: string },
 ): Promise<void> {
   const db = getFirebaseDb()
   if (!db) {
@@ -276,6 +289,7 @@ export async function updatePersonalDetails(
     displayName: trimmedName,
     college: input.college.trim(),
     stream: input.stream.trim(),
+    year: input.year.trim(),
     userId: uid,
     updatedAt: serverTimestamp(),
   }
@@ -301,6 +315,7 @@ export async function saveUserProfile(uid: string, profile: UserProfileData): Pr
     bio: profile.bio ?? '',
     college: profile.college ?? '',
     stream: profile.stream ?? '',
+    year: profile.year ?? '',
     email: profile.email ?? '',
     userId: uid,
     updatedAt: serverTimestamp(),
@@ -584,6 +599,9 @@ export interface CompetitionSubmissionMetadata {
   competitionTitle: string
   name: string
   phone: string
+  college?: string
+  stream?: string
+  year?: string
   fileKey: string
   fileName: string
   contentType: string
@@ -599,6 +617,9 @@ export interface CompetitionSubmissionRecord extends CompetitionSubmissionMetada
   email?: string
   accountDisplayName?: string
   accountEmail?: string
+  college?: string
+  stream?: string
+  year?: string
   status: SubmissionModerationStatus
   reviewedBy?: string
   createdAtLabel: string
@@ -645,6 +666,9 @@ export async function saveCompetitionSubmissionMetadata(
     email: userEmail,
     accountDisplayName: auth?.currentUser?.displayName?.trim() ?? '',
     accountEmail: userEmail,
+    college: metadata.college?.trim() ?? '',
+    stream: metadata.stream?.trim() ?? '',
+    year: metadata.year?.trim() ?? '',
     phone: metadata.phone.trim(),
     fileKey: metadata.fileKey,
     fileName: metadata.fileName,
@@ -688,6 +712,29 @@ export async function getContestSubmissionCounts(): Promise<Record<string, numbe
 export async function getCompetitionSubmissionsForModeration(
   competitionId: string | number,
 ): Promise<CompetitionSubmissionRecord[]> {
+  const idToken = await getAuthIdToken()
+  if (idToken) {
+    try {
+      const apiBase = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
+      const response = await fetch(
+        `${apiBase}/api/competitions/${encodeURIComponent(String(competitionId))}/submissions`,
+        {
+          headers: { Authorization: `Bearer ${idToken}` },
+        },
+      )
+      if (response.ok) {
+        const payload = (await response.json()) as {
+          submissions?: CompetitionSubmissionRecord[]
+        }
+        if (Array.isArray(payload.submissions)) {
+          return payload.submissions
+        }
+      }
+    } catch {
+      // fall through to Firestore client query
+    }
+  }
+
   const db = getFirebaseDb()
   if (!db) return []
   const q = query(
@@ -717,6 +764,9 @@ export async function getCompetitionSubmissionsForModeration(
       email: accountEmail,
       accountDisplayName,
       accountEmail,
+      college: data.college ? String(data.college).trim() : '',
+      stream: data.stream ? String(data.stream).trim() : '',
+      year: data.year ? String(data.year).trim() : '',
       phone: String(data.phone ?? ''),
       fileKey: String(data.fileKey ?? ''),
       fileName: String(data.fileName ?? ''),
@@ -728,18 +778,21 @@ export async function getCompetitionSubmissionsForModeration(
     }
   })
 
-  const missingEmailUids = Array.from(
+  const uidsToEnrich = Array.from(
     new Set(
       records
-        .filter((rec) => !rec.email && rec.userId)
+        .filter((rec) => (!rec.email || !rec.college || !rec.stream || !rec.year) && rec.userId)
         .map((rec) => rec.userId as string),
     ),
   )
 
-  if (missingEmailUids.length > 0) {
-    const profileMap = new Map<string, { email?: string; displayName?: string }>()
+  if (uidsToEnrich.length > 0) {
+    const profileMap = new Map<
+      string,
+      { email?: string; displayName?: string; college?: string; stream?: string; year?: string }
+    >()
     await Promise.all(
-      missingEmailUids.map(async (uid) => {
+      uidsToEnrich.map(async (uid) => {
         try {
           const userSnap = await getDoc(doc(db, 'users', uid))
           if (userSnap.exists()) {
@@ -747,6 +800,9 @@ export async function getCompetitionSubmissionsForModeration(
             profileMap.set(uid, {
               email: uData.email ? String(uData.email).trim() : undefined,
               displayName: uData.displayName ? String(uData.displayName).trim() : undefined,
+              college: uData.college ? String(uData.college).trim() : undefined,
+              stream: uData.stream ? String(uData.stream).trim() : undefined,
+              year: uData.year ? String(uData.year).trim() : undefined,
             })
           }
         } catch {
@@ -756,10 +812,10 @@ export async function getCompetitionSubmissionsForModeration(
     )
 
     return records.map((rec) => {
-      if (rec.email || !rec.userId) return rec
+      if (!rec.userId) return rec
       const profileInfo = profileMap.get(rec.userId)
       if (!profileInfo) return rec
-      const resolvedEmail = profileInfo.email || rec.email
+      const resolvedEmail = rec.email || profileInfo.email
       const resolvedName =
         rec.participantName && rec.participantName !== 'Unknown Participant'
           ? rec.participantName
@@ -770,6 +826,9 @@ export async function getCompetitionSubmissionsForModeration(
         participantName: resolvedName,
         email: resolvedEmail,
         accountEmail: resolvedEmail,
+        college: rec.college || profileInfo.college || '',
+        stream: rec.stream || profileInfo.stream || '',
+        year: rec.year || profileInfo.year || '',
       }
     })
   }
